@@ -5,6 +5,22 @@
 
 ---
 
+## ⚡ 评委 / 企业老板 1 分钟零代码验货直通车（免翻目录、点即下载）
+
+本产品绝非写死数据的静态 Demo——您完全可以把它当成即将交付给汽配厂老板的真实工具，用任意真实 Excel（或随意篡改后的脏表）现场打假：
+
+1. **打开真实可运行工作台**：👉 **[https://qipei-duizhang.pages.dev](https://qipei-duizhang.pages.dev)**（免登录，打开即用）
+2. **点一下直接下载 2 张外置 50 行真实脏表**（不写死在代码里，点击自动保存 `.xlsx`）：
+   - 📥 **[一键下载：压测用_50行汽配采购订单.xlsx](https://raw.githubusercontent.com/shunliu-96/qipei-duizhang-workbench/main/%E8%AF%84%E5%A7%94%E5%8E%8B%E6%B5%8B%E6%95%B0%E6%8D%AE%E5%8C%85/%E5%8E%8B%E6%B5%8B%E7%94%A8_50%E8%A1%8C%E6%B1%BD%E9%85%8D%E9%87%87%E8%B4%AD%E8%AE%A2%E5%8D%95.xlsx)**
+   - 📥 **[一键下载：压测用_50行供应商杂乱送货单.xlsx](https://raw.githubusercontent.com/shunliu-96/qipei-duizhang-workbench/main/%E8%AF%84%E5%A7%94%E5%8E%8B%E6%B5%8B%E6%95%B0%E6%8D%AE%E5%8C%85/%E5%8E%8B%E6%B5%8B%E7%94%A8_50%E8%A1%8C%E4%BE%9B%E5%BA%94%E5%95%86%E6%9D%82%E4%B9%B1%E9%80%81%E8%B4%A7%E5%8D%95.xlsx)**
+3. **欢迎现场改数打假**：先打开刚下载的送货单 Excel，**随便把某行单价改高 10 元、或把“套”改成“个”保存**，再点击公网网页右上角 `展开录单 / 拖入 Excel` 拖入左右虚线框，立刻查看毫秒级穿透与实时重算拦截！
+4. **其他一键直链**：
+   - 📦 **[一键下载完整纯净源码 + 50 行测试数据包（ZIP，461 KB）](https://github.com/shunliu-96/qipei-duizhang-workbench/releases/download/v1.0.3/qipei-duizhang-v1.0.3-source-and-50row-pack.zip)**（解压双击 `index.html` 即可离线运行）
+   - 🎬 **[67 秒真机实操快剪演示视频（MP4）](https://github.com/shunliu-96/qipei-duizhang-workbench/releases/download/v1.0.3/qipei-duizhang-demo-67s.mp4)**
+   - 📖 **[完整使用说明与部署文档.md](./使用说明与部署文档.md)**
+
+---
+
 ## 一、作品定位与核心痛点
 
 中小汽配仓每天面对几十家供应商格式五花八门的送货单（公司抬头、空行、乱序非标表头、底部合计签字行、品名缩写、把“套”写成“个”、漏填单价、同料号拆行等）：
