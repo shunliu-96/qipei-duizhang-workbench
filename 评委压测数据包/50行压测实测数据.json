@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "supplier": "华南精工汽配总厂",
+    "poNo": "PO-20261224-050",
+    "dnNo": "DN-HN-20261224-050"
+  },
+  "po_parsed_rows": 50,
+  "dn_parsed_rows": 51,
+  "reconciled_lines": 52,
+  "first_run_ms": 25.4,
+  "avg_20_runs_ms": 1.19,
+  "po_total_amt": 333671,
+  "payable_amt": 297352,
+  "frozen_amt": 41119,
+  "anomaly_count": 13,
+  "zero_locked_count": 4,
+  "zero_locked_skus": [
+    {
+      "sku": "QP-B108",
+      "tags": [
+        "单位不符(订:套≠送:个)"
+      ],
+      "payable": 0,
+      "frozen": 10320
+    },
+    {
+      "sku": "QP-L305",
+      "tags": [
+        "缺价待核"
+      ],
+      "payable": 0,
+      "frozen": 11600
+    },
+    {
+      "sku": "QP-S019",
+      "tags": [
+        "报价为0待核"
+      ],
+      "payable": 0,
+      "frozen": 12800
+    },
+    {
+      "sku": "QP-X998",
+      "tags": [
+        "错发(未订购)"
+      ],
+      "payable": 0,
+      "frozen": 2775
+    }
+  ],
+  "fuzzy_matched_count": 1,
+  "fuzzy_skus": [
+    {
+      "sku": "QP-E502",
+      "poName": "冷媒压缩机电磁离合器总成",
+      "dnName": "压缩机电磁离合器"
+    }
+  ],
+  "gift_count": 1,
+  "anomaly_breakdown": [
+    {
+      "sku": "QP-W012",
+      "tags": [
+        "少发 20"
+      ],
+      "payable": 1480,
+      "frozen": 370
+    },
+    {
+      "sku": "QP-F204",
+      "tags": [
+        "破损拒收 6"
+      ],
+      "payable": 7056,
+      "frozen": 144
+    },
+    {
+      "sku": "QP-B108",
+      "tags": [
+        "单位不符(订:套≠送:个)"
+      ],
+      "payable": 0,
+      "frozen": 10320
+    },
+    {
+      "sku": "QP-L305",
+      "tags": [
+        "缺价待核"
+      ],
+      "payable": 0,
+      "frozen": 11600
+    },
+    {
+      "sku": "QP-S019",
+      "tags": [
+        "报价为0待核"
+      ],
+      "payable": 0,
+      "frozen": 12800
+    },
+    {
+      "sku": "QP-D401",
+      "tags": [
+        "单价不符(178≠165)"
+      ],
+      "payable": 9900,
+      "frozen": 780
+    },
+    {
+      "sku": "QP-D409",
+      "tags": [
+        "多发超收 +25(暂扣)"
+      ],
+      "payable": 6300,
+      "frozen": 1050
+    },
+    {
+      "sku": "QP-E502",
+      "tags": [
+        "模糊对齐 76%"
+      ],
+      "payable": 8400,
+      "frozen": 0
+    },
+    {
+      "sku": "QP-D415",
+      "tags": [
+        "分批欠货 15"
+      ],
+      "payable": 2940,
+      "frozen": 420
+    },
+    {
+      "sku": "QP-I601",
+      "tags": [
+        "破损拒收 3"
+      ],
+      "payable": 11115,
+      "frozen": 285
+    },
+    {
+      "sku": "QP-F210",
+      "tags": [
+        "多发超收 +10(暂扣)"
+      ],
+      "payable": 5070,
+      "frozen": 195
+    },
+    {
+      "sku": "QP-L312",
+      "tags": [
+        "少发 10"
+      ],
+      "payable": 6460,
+      "frozen": 380
+    },
+    {
+      "sku": "QP-X998",
+      "tags": [
+        "错发(未订购)"
+      ],
+      "payable": 0,
+      "frozen": 2775
+    }
+  ],
+  "notices_ready": true
+}

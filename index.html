@@ -1,0 +1,3543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>汽配供应链 · 到货单与订单自动核对台</title>
+  <link rel="stylesheet" href="./样式.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>汽配供应链 · 到货单与订单自动核对台</h1>
+      <div class="sub">精确代码算账 · 规整双单据核验 · 异常当场拦截 · 三方协同单 · 尾货追责闭环</div>
+    </div>
+    <span class="badge-live">业务版 v1.0</span>
+  </header>
+
+  <main class="wrap">
+    <!-- v0.4/v0.5 顶部多角色工作视角切换栏（带平滑滑动胶囊 + 实时待办角标） -->
+    <div class="role-bar-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="role-bar" id="roleBar" role="tablist" aria-label="工作视角切换">
+          <div class="role-slider" id="roleSlider"></div>
+          <button type="button" class="role-btn active" data-role="all">全流程演示</button>
+          <button type="button" class="role-btn" data-role="warehouse">仓库收货台<span class="role-badge warn" id="badge-warehouse" style="display:none;"></span></button>
+          <button type="button" class="role-btn" data-role="procurement">采购追责台<span class="role-badge" id="badge-procurement" style="display:none;"></span></button>
+          <button type="button" class="role-btn" data-role="finance">财务核销台<span class="role-badge" id="badge-finance" style="display:none;"></span></button>
+          <button type="button" class="role-btn" data-role="boss">老板风控看板<span class="role-badge" id="badge-boss" style="display:none;"></span></button>
+        </div>
+        <button type="button" class="btn-ghost" id="splitHintBtn">分屏联调提示</button>
+      </div>
+      <div class="role-hint" id="roleHintBar">当前视角：全流程演示 · 完整展示导入透视、核对拦截、三方协同与尾货追责闭环。</div>
+      <div class="collab-bar" id="collabActionBar"></div>
+    </div>
+
+    <!-- 实时跨标签页联调告警条 -->
+    <div class="live-alert-bar" id="liveAlertBar">
+      <span id="liveAlertText"></span>
+      <button type="button" class="btn-ghost" id="liveAlertClose">知道了</button>
+    </div>
+
+    <!-- 老板风控驾驶舱（仅 boss 视角显示） -->
+    <section class="boss-dashboard" id="bossDashboard"></section>
+
+    <!-- 财务四柱核销总览条（仅 finance 视角显示） -->
+    <section class="finance-pillars" id="financeFourPillars"></section>
+
+    <!-- 首屏单据与场景快捷条（默认收起重型双栏录入表，3 秒直达结论与明细） -->
+    <div class="step1-collapsed-bar" id="step1CollapsedBar">
+      <div class="quick-bar-left">
+        <span class="quick-bar-label">单据接入 · 场景</span>
+        <div class="quick-demo-pills" id="quickDemoPills"></div>
+        <span class="quick-doc-meta" id="quickDocMeta"></span>
+      </div>
+      <div class="quick-bar-right">
+        <div class="col-price quick-dl-group">
+          <button type="button" class="btn-ghost" id="quickDlPoBtn" title="下载带公司抬头与同料号多行的杂乱采购单">样表:采购单(.xlsx)</button>
+          <button type="button" class="btn-ghost" id="quickDlDnBtn" title="下载含单位冲突/缺价/错发的杂乱送货单">样表:送货单(.xlsx)</button>
+        </div>
+        <button type="button" class="btn btn-outline-brand" id="expandStep1Btn">展开录单 / 拖入 Excel</button>
+      </div>
+    </div>
+
+    <!-- 首屏一句话核心结论条（不再重复画 5 张小卡，数字交由下方 KPI 统一呈现） -->
+    <div class="summary-banner" id="summaryBanner"></div>
+
+    <!-- 1. 导入与双单据可编辑表格区（默认收起，点击上方按钮或下载测试样表自动展开） -->
+    <section class="card" id="step1Card">
+      <div class="card-title">
+        <span>原始单据录入与杂乱表导入（支持直接拖拽 .xlsx / .xls / .csv 到左右虚线框）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <div class="col-price" style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="btn-ghost" id="dlMessyPoBtn">下载杂乱采购单(.xlsx)</button>
+            <button type="button" class="btn-ghost" id="dlMessyDnBtn">下载杂乱送货单(.xlsx)</button>
+          </div>
+          <button type="button" class="btn-ghost" id="collapseStep1Btn">收起单据区 ▲</button>
+        </div>
+      </div>
+      <div class="demo-bar" id="demoBar"></div>
+      <div class="demo-desc" id="demoDesc"></div>
+
+      <div class="meta-row">
+        <div><label>供应商名称</label><input id="metaSupplier" type="text" /></div>
+        <div><label>采购订单号</label><input id="metaPoNo" type="text" /></div>
+        <div><label>本次送货单号</label><input id="metaDnNo" type="text" /></div>
+      </div>
+
+      <div class="dual-input">
+        <!-- 采购订单栏 -->
+        <div class="doc-pane" id="poDropPane">
+          <div class="pane-head">
+            <span>采购订单明细</span>
+            <div class="pane-tools">
+              <div class="view-switch">
+                <button type="button" id="poViewTableBtn" class="active">表格</button>
+                <button type="button" id="poViewTextBtn">粘贴</button>
+              </div>
+              <label class="btn-import">导入 Excel / CSV<input type="file" id="poFile" accept=".xlsx,.xls,.csv,.tsv,.txt" /></label>
+              <button type="button" class="file-label" id="poTplBtn">下载模板(.xlsx)</button>
+              <button type="button" class="file-label" id="poClearBtn">清空</button>
+            </div>
+          </div>
+          <div class="mapping-bar" id="poMappingBar"></div>
+          <div id="poTableWrap">
+            <div class="edit-table-wrap">
+              <table class="edit-table">
+                <thead>
+                  <tr>
+                    <th style="width:18%">料号</th>
+                    <th style="width:30%">品名规格</th>
+                    <th style="width:10%">单位</th>
+                    <th class="num" style="width:14%">订购数</th>
+                    <th class="num col-price" style="width:14%">合同单价</th>
+                    <th class="num" style="width:10%">已入库</th>
+                    <th style="width:4%">删</th>
+                  </tr>
+                </thead>
+                <tbody id="poTableBody"></tbody>
+              </table>
+            </div>
+            <div class="add-row-bar">
+              <button type="button" class="btn-add-row" id="poAddRowBtn">+ 新增一行</button>
+              <span style="font-size:11px;color:#5a6270;" id="poRowCount">0 行</span>
+            </div>
+          </div>
+          <textarea id="poInput" class="raw-input" style="display:none;" placeholder="支持直接粘贴 Excel 制表符或 CSV 内容（含表头）"></textarea>
+        </div>
+
+        <!-- 送货单栏 -->
+        <div class="doc-pane" id="dnDropPane">
+          <div class="pane-head">
+            <span>送货单 / 仓库实收明细</span>
+            <div class="pane-tools">
+              <div class="view-switch">
+                <button type="button" id="dnViewTableBtn" class="active">表格</button>
+                <button type="button" id="dnViewTextBtn">粘贴</button>
+              </div>
+              <label class="btn-import">导入 Excel / CSV<input type="file" id="dnFile" accept=".xlsx,.xls,.csv,.tsv,.txt" /></label>
+              <button type="button" class="file-label" id="dnTplBtn">下载模板(.xlsx)</button>
+              <button type="button" class="file-label" id="dnClearBtn">清空</button>
+            </div>
+          </div>
+          <div class="mapping-bar" id="dnMappingBar"></div>
+          <div id="dnTableWrap">
+            <div class="edit-table-wrap">
+              <table class="edit-table">
+                <thead>
+                  <tr>
+                    <th style="width:13%">料号</th>
+                    <th style="width:24%">送货品名</th>
+                    <th style="width:7%">单位</th>
+                    <th class="num" style="width:10%">实收数</th>
+                    <th class="num col-price" style="width:11%">送货单价</th>
+                    <th class="num" style="width:8%">破损</th>
+                    <th style="width:22%">备注</th>
+                    <th style="width:5%">删</th>
+                  </tr>
+                </thead>
+                <tbody id="dnTableBody"></tbody>
+              </table>
+            </div>
+            <div class="add-row-bar">
+              <button type="button" class="btn-add-row" id="dnAddRowBtn">+ 新增一行</button>
+              <span style="font-size:11px;color:#5a6270;" id="dnRowCount">0 行</span>
+            </div>
+          </div>
+          <textarea id="dnInput" class="raw-input" style="display:none;" placeholder="支持直接粘贴 Excel 制表符或 CSV 内容（含表头）"></textarea>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <button class="btn btn-primary" id="runBtn" type="button">立即自动核对</button>
+        <button class="btn" id="exportCsvBtn" type="button">导出多表对账台账 (.xlsx)</button>
+        <button class="btn" id="printSlipBtn" type="button">打印现场签字确认单</button>
+        <span style="font-size:12px;color:#5a6270;">提示：支持拖拽 .xlsx / .xls / .csv 到左右单据栏；杂乱抬头与合计/签字行自动识别过滤。</span>
+      </div>
+    </section>
+
+    <!-- 2. 核心差额看板 -->
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <!-- v0.8/v0.9 横向任务页签条（与下方卡片标题编号 100% 对齐） -->
+    <div class="workspace-tabs-bar" id="workspaceTabs">
+      <div class="ws-tabs-left" role="tablist" aria-label="业务步骤切换">
+        <button type="button" class="ws-tab-btn active" data-pane="detail">① 到货核对明细</button>
+        <button type="button" class="ws-tab-btn" data-pane="notice">② 留痕凭单与移交</button>
+        <button type="button" class="ws-tab-btn col-ledger-tab" data-pane="ledger">③ 异常追责台账</button>
+        <button type="button" class="ws-tab-btn" data-pane="audit">④ 全流程留痕总单</button>
+      </div>
+      <div class="ws-tabs-right">
+        <button type="button" class="btn-ghost" id="toggleAllPanesBtn">展开全页长览</button>
+      </div>
+    </div>
+
+    <!-- 3. 逐行核对与现场复点表 -->
+    <section class="card ws-pane active" data-pane-section="detail" id="secDetail">
+      <div class="card-title">
+        <span id="detailSectionTitle">① 到货核对明细（红条=强异常拦截，黄条=人工确认，蓝条=备品/赠品，白底=一致放行）</span>
+      </div>
+      <div class="round-context-bar" id="roundContextBar"></div>
+      <div class="filter-bar" id="filterBar"></div>
+      <div class="table-wrap">
+        <table class="main-table">
+          <thead>
+            <tr>
+              <th>料号</th>
+              <th>订单品名 / 送货品名</th>
+              <th>匹配方式</th>
+              <th class="num">本批应到</th>
+              <th class="num">现场实收</th>
+              <th class="num">破损拒收</th>
+              <th class="num">良品入库</th>
+              <th class="num">数量差异</th>
+              <th class="num col-price">合同/送货单价</th>
+              <th class="num col-amt">可挂账金额</th>
+              <th>异常诊断</th>
+              <th id="actionColHead">本岗处置动作</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. 本岗记录留底与跨岗移交凭单 -->
+    <section class="card ws-pane" data-pane-section="notice" id="secNotice">
+      <div class="card-title">
+        <span id="noticeSectionTitle">② 留痕凭单与跨岗移交记录（支持一键复制群发或导出本岗专用 Excel）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" id="exportDeptXlsxBtn" type="button">导出本岗专用 Excel (.xlsx)</button>
+          <button class="btn btn-primary" id="copyNoticeBtn" type="button">复制记录文本（发群/留档）</button>
+        </div>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="warehouse" type="button">仓库实收入库记录单</button>
+        <button class="tab-btn" data-tab="procurement" type="button">采购供应商追责/补发函</button>
+        <button class="tab-btn" data-tab="finance" type="button">财务应付挂账与暂扣锁定单</button>
+      </div>
+      <div class="notice-box" id="noticeBox"></div>
+    </section>
+
+    <!-- 5. 本地持久化异常追责与尾货追踪台账 -->
+    <section class="card ws-pane" data-pane-section="ledger" id="secLedger">
+      <div class="card-title">
+        <span>③ 异常追责与尾货追踪台账（本地单机持久化 · 企业落地可接数据库/多维表）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="archiveBtn" type="button">将本单异常归档至追踪台账</button>
+          <button class="btn btn-danger-ghost" id="clearLedgerBtn" type="button">清空台账</button>
+        </div>
+      </div>
+      <div class="ledger-stats" id="ledgerStats"></div>
+      <div class="table-wrap">
+        <table class="main-table">
+          <thead>
+            <tr>
+              <th>归档时间</th>
+              <th>单号 / 供应商</th>
+              <th>料号 / 品名</th>
+              <th>异常标签</th>
+              <th class="num">涉及风险额</th>
+              <th>处理状态</th>
+              <th style="text-align:center;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </div>
+    </section>
+    <!-- 全流程四岗留痕总单 + 操作审计时间线 -->
+    <section class="card ws-pane" data-pane-section="audit" id="secAudit">
+      <div class="card-title">
+        <span>④ 全流程四岗留痕总单（完整记录各环节经办动作、处置意见与核定结果）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" id="exportMasterFlowXlsxBtn" type="button">导出全流程留痕总表 (.xlsx)</button>
+          <button class="btn btn-primary" id="printMasterFlowBtn" type="button">打印 / 存为 PDF 总流程单</button>
+        </div>
+      </div>
+      <div id="masterFlowSheet" class="master-flow-sheet"></div>
+      <div class="master-sub-title">全流程操作时间线留痕</div>
+      <ul class="audit-timeline" id="auditTimeline"></ul>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./库/xlsx.full.min.js"></script>
+  <script src="./测试样本数据.js"></script>
+  <script src="./核心对账引擎.js"></script>
+  <script>
+    const LEDGER_KEY = "auto_parts_reconcile_ledger_v02";
+    const ACTION_OPTIONS = [
+      "按实收良品入库",
+      "联系供应商补发尾货",
+      "按实收扣款结案",
+      "现场拒收/暂存待退",
+      "通知采购核价",
+      "单位不符暂停入库核验",
+      "采购同意超收转正入库",
+      "备品/赠品免款入账"
+    ];
+    // v1.0 严格分岗处置动作（仓库区分现场拒收/暂存待退/顺车带回；采购覆盖补发/短结/就地报废/让步折价/超收转正；财务写清票款口径）
+    const ROLE_ACTION_OPTIONS = {
+      warehouse: [
+        "按实收良品入库",
+        "当场原车拒收带走（不占库）",
+        "事后发现：暂存不良品区待退",
+        "已顺车交司机带回上轮坏件（签字）",
+        "单位不符暂停入库核验",
+        "备品/赠品免款入账"
+      ],
+      procurement: [
+        "待采购确认",
+        "要求供应商补发尾货",
+        "不补发 · 短结扣款（原车已拒/退回）",
+        "不补发 · 坏件就地报废免退",
+        "让步接收（折价收下坏件）",
+        "采购同意超收转正入库",
+        "确认按合同价核销",
+        "核验无异议放行"
+      ],
+      finance: [
+        "待财务复核",
+        "核定良品挂账+暂扣差额（未开票）",
+        "按实收短结扣款（未开票按实收开）",
+        "按实收短结扣款（已开票·红字/下期抵扣）",
+        "缺价/单位不符锁账 ¥0.00",
+        "核准全额挂账放行",
+        "备品/赠品免款入账"
+      ],
+      all: ACTION_OPTIONS
+    };
+    const ROLE_ACTION_COL_TITLE = {
+      all: "综合处置动作",
+      warehouse: "仓库实物处置",
+      procurement: "采购追责动作",
+      finance: "财务核销意见",
+      boss: "处置动作"
+    };
+    const NOTICE_TAB_LABELS_BY_ROLE = {
+      all: {
+        warehouse: "仓库实收入库记录单",
+        procurement: "采购供应商追责/补发函",
+        finance: "财务应付挂账与暂扣锁定单"
+      },
+      warehouse: {
+        warehouse: "仓库实点入库记录（本岗留底 · 无价脱敏）",
+        procurement: "采购供应商追责/补发函",
+        finance: "财务应付挂账与暂扣锁定单"
+      },
+      procurement: {
+        procurement: "采购追责处理记录（本岗留底 / 发供应商）",
+        warehouse: "下发仓库：入库/退货执行单",
+        finance: "移交财务：扣款与核销依据单"
+      },
+      finance: {
+        finance: "财务挂账与暂扣审批记录（本岗留底）",
+        procurement: "通知采购：缺价/差异待补全清单",
+        warehouse: "回执仓库：良品核准入库放行记录"
+      }
+    };
+    const LEDGER_MANUAL_STATUS_OPTIONS = [
+      "待供应商确认",
+      "待补发尾货",
+      "待财务扣款",
+      "待复核"
+    ];
+
+    function createInitialRoundState(poNo, dnNo) {
+      return {
+        roundNo: 1,
+        basePoNo: poNo || "",
+        baseDnNo: String(dnNo || "").replace(/-补\d+$/, ""),
+        closedMode: "",
+        invoiceMode: "unbilled",
+        shortCloseReason: "",
+        shortCloseSavedAmt: 0,
+        shortClosedAt: "",
+        pendingReturnBadItems: [],
+        history: []
+      };
+    }
+
+    const state = {
+      activeDemo: "wrench_shortage",
+      activeTab: "warehouse",
+      activeFilter: "all",
+      ledgerScope: "current",
+      poView: "table",
+      dnView: "table",
+      poRows: [],
+      dnRows: [],
+      lines: [],
+      notices: { warehouse: "", procurement: "", finance: "" },
+      ledger: [],
+      manualDecisions: { confirmed: {}, rejected: {}, priceConfirmed: {}, priceDecisions: {}, overageDecisions: {}, concessions: {} },
+      roleActionMap: {},
+      roundState: createInitialRoundState("", ""),
+      syncVersion: 0,
+      lastAppliedVersion: 0,
+      lastAppliedTs: 0,
+      docVersionMap: {},
+      hasLocalDirty: false,
+      reconcileStale: false,
+      pendingForeignSnapshot: null,
+      pendingConflictSnapshot: null
+    };
+
+    function makeLedgerBaseKey(poNo, dnNo, sku) {
+      return `${String(poNo || "未填").trim()}|${String(dnNo || "未填").trim()}|${String(sku || "未知料号").trim().toLowerCase()}`;
+    }
+
+    function getDocKey() {
+      const m = getMeta();
+      return `${m.poNo || ""}|${m.dnNo || ""}|${m.supplier || ""}`;
+    }
+
+    function safeSheetAoa(aoa) {
+      const clean = window.ReconcileEngine && window.ReconcileEngine.sanitizeSpreadsheetCell
+        ? window.ReconcileEngine.sanitizeSpreadsheetCell
+        : (v => v);
+      return aoa.map(row => row.map(cell => clean(cell)));
+    }
+
+    const $ = id => document.getElementById(id);
+
+    function escHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(showToast._tm);
+      showToast._tm = setTimeout(() => { t.style.display = "none"; }, 2600);
+    }
+
+    function getMeta() {
+      return {
+        supplier: $("metaSupplier").value.trim(),
+        poNo: $("metaPoNo").value.trim(),
+        dnNo: $("metaDnNo").value.trim()
+      };
+    }
+
+    const SHORT_DEMO_LABELS = {
+      wrench_shortage: "① 少发扳手",
+      messy_mixed: "② 错发涨价",
+      partial_batch: "③ 分批核销",
+      erp_messy_header: "④ 杂乱真单"
+    };
+
+    function renderDemoBar() {
+      const bar = $("demoBar");
+      bar.innerHTML = "";
+      const quickBar = $("quickDemoPills");
+      if (quickBar) quickBar.innerHTML = "";
+      Object.values(window.DEMO_SCENARIOS).forEach(sc => {
+        const shortName = SHORT_DEMO_LABELS[sc.id] || sc.tag || sc.name;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "demo-btn" + (sc.id === state.activeDemo ? " active" : "");
+        btn.textContent = `${shortName} · ${sc.tag}`;
+        btn.title = sc.name;
+        btn.onclick = () => loadScenario(sc.id);
+        bar.appendChild(btn);
+
+        if (quickBar) {
+          const qb = document.createElement("button");
+          qb.type = "button";
+          qb.className = "quick-pill" + (sc.id === state.activeDemo ? " active" : "");
+          qb.textContent = shortName;
+          qb.title = sc.name;
+          qb.onclick = () => loadScenario(sc.id);
+          quickBar.appendChild(qb);
+        }
+      });
+    }
+
+    function renderPoTable() {
+      const tbody = $("poTableBody");
+      tbody.innerHTML = state.poRows.map((r, i) => `
+        <tr>
+          <td><input type="text" value="${escHtml(r.sku)}" data-doc="po" data-idx="${i}" data-field="sku" /></td>
+          <td><input type="text" value="${escHtml(r.name)}" data-doc="po" data-idx="${i}" data-field="name" /></td>
+          <td><input type="text" value="${escHtml(r.unit)}" data-doc="po" data-idx="${i}" data-field="unit" /></td>
+          <td><input class="num-cell" type="number" min="0" step="1" value="${r.orderQty}" data-doc="po" data-idx="${i}" data-field="orderQty" /></td>
+          <td class="col-price"><input class="num-cell" type="number" min="0" step="0.01" value="${r.unitPrice}" data-doc="po" data-idx="${i}" data-field="unitPrice" /></td>
+          <td><input class="num-cell" type="number" min="0" step="1" value="${r.prevReceived}" data-doc="po" data-idx="${i}" data-field="prevReceived" /></td>
+          <td><button type="button" class="row-del-btn" data-del="po" data-idx="${i}" title="删除行">×</button></td>
+        </tr>
+      `).join("");
+      $("poRowCount").textContent = `${state.poRows.length} 行`;
+    }
+
+    function renderDnTable() {
+      const tbody = $("dnTableBody");
+      tbody.innerHTML = state.dnRows.map((r, i) => {
+        const isMissingPrice = r.hasDnPrice === false;
+        const priceVal = isMissingPrice ? "" : r.dnPrice;
+        return `
+        <tr>
+          <td><input type="text" value="${escHtml(r.sku)}" data-doc="dn" data-idx="${i}" data-field="sku" /></td>
+          <td><input type="text" value="${escHtml(r.name)}" data-doc="dn" data-idx="${i}" data-field="name" /></td>
+          <td><input type="text" value="${escHtml(r.unit)}" data-doc="dn" data-idx="${i}" data-field="unit" /></td>
+          <td><input class="num-cell" type="number" min="0" step="1" value="${r.receivedQty}" data-doc="dn" data-idx="${i}" data-field="receivedQty" /></td>
+          <td class="col-price"><input class="num-cell ${isMissingPrice ? "missing-price-input" : ""}" type="number" min="0" step="0.01" value="${priceVal}" placeholder="缺价" data-doc="dn" data-idx="${i}" data-field="dnPrice" /></td>
+          <td><input class="num-cell" type="number" min="0" step="1" value="${r.damagedQty}" data-doc="dn" data-idx="${i}" data-field="damagedQty" /></td>
+          <td><input type="text" value="${escHtml(r.note)}" data-doc="dn" data-idx="${i}" data-field="note" /></td>
+          <td><button type="button" class="row-del-btn" data-del="dn" data-idx="${i}" title="删除行">×</button></td>
+        </tr>
+      `;
+      }).join("");
+      $("dnRowCount").textContent = `${state.dnRows.length} 行`;
+    }
+
+    function syncPoTextFromRows() {
+      $("poInput").value = window.ReconcileEngine.poRowsToCsv(state.poRows);
+    }
+
+    function syncDnTextFromRows() {
+      $("dnInput").value = window.ReconcileEngine.dnRowsToCsv(state.dnRows);
+    }
+
+    function switchDocView(doc, mode) {
+      if (doc === "po") {
+        if (state.poView === "text" && mode === "table") {
+          state.poRows = window.ReconcileEngine.normalizePoRows($("poInput").value);
+          renderPoTable();
+        } else if (state.poView === "table" && mode === "text") {
+          syncPoTextFromRows();
+        }
+        state.poView = mode;
+        $("poTableWrap").style.display = mode === "table" ? "block" : "none";
+        $("poInput").style.display = mode === "text" ? "block" : "none";
+        $("poViewTableBtn").classList.toggle("active", mode === "table");
+        $("poViewTextBtn").classList.toggle("active", mode === "text");
+      } else {
+        if (state.dnView === "text" && mode === "table") {
+          state.dnRows = window.ReconcileEngine.normalizeDnRows($("dnInput").value);
+          renderDnTable();
+        } else if (state.dnView === "table" && mode === "text") {
+          syncDnTextFromRows();
+        }
+        state.dnView = mode;
+        $("dnTableWrap").style.display = mode === "table" ? "block" : "none";
+        $("dnInput").style.display = mode === "text" ? "block" : "none";
+        $("dnViewTableBtn").classList.toggle("active", mode === "table");
+        $("dnViewTextBtn").classList.toggle("active", mode === "text");
+      }
+    }
+
+    function applyMessyResult(doc, res) {
+      if (doc === "po") {
+        state.poRows = res.rows;
+        state.poLastMatrix = res;
+        if (res.meta.supplier && !$("metaSupplier").value.trim()) $("metaSupplier").value = res.meta.supplier;
+        if (res.meta.poNo && !$("metaPoNo").value.trim()) $("metaPoNo").value = res.meta.poNo;
+        renderPoTable();
+        renderMappingBar("po", res);
+      } else {
+        state.dnRows = res.rows;
+        state.dnLastMatrix = res;
+        if (res.meta.supplier && !$("metaSupplier").value.trim()) $("metaSupplier").value = res.meta.supplier;
+        if (res.meta.dnNo && !$("metaDnNo").value.trim()) $("metaDnNo").value = res.meta.dnNo;
+        renderDnTable();
+        renderMappingBar("dn", res);
+      }
+    }
+
+    function renderMappingBar(doc, res) {
+      const bar = $(doc === "po" ? "poMappingBar" : "dnMappingBar");
+      if (!bar || !res || (res.headerRowIndex === 0 && res.skippedFooterRows === 0)) {
+        if (bar) bar.classList.remove("show");
+        return;
+      }
+      bar.classList.add("show");
+      const metaHint = [
+        res.meta.supplier ? `供应商:${escHtml(res.meta.supplier)}` : "",
+        res.meta.poNo ? `单号:${escHtml(res.meta.poNo)}` : "",
+        res.meta.dnNo ? `送货单:${escHtml(res.meta.dnNo)}` : ""
+      ].filter(Boolean).join(" / ");
+      bar.innerHTML = `
+        <div class="map-head">
+          <span>智能透视：已自动定位第 ${res.headerRowIndex + 1} 行表头 · 过滤 ${res.skippedFooterRows} 行合计/签字${metaHint ? " · 提取 " + metaHint : ""}</span>
+          <button type="button" class="btn-xs" onclick="document.getElementById('${doc}MappingBar').classList.remove('show')">收起</button>
+        </div>
+      `;
+    }
+
+    function loadScenario(id) {
+      const sc = window.DEMO_SCENARIOS[id];
+      if (!sc) return;
+      state.activeDemo = id;
+      $("demoDesc").textContent = sc.desc;
+      $("metaSupplier").value = sc.supplier || "";
+      $("metaPoNo").value = sc.poNo || "";
+      $("metaDnNo").value = sc.dnNo || "";
+      $("poInput").value = sc.poCsv;
+      $("dnInput").value = sc.dnCsv;
+      const poRes = window.ReconcileEngine.parseMessyText(sc.poCsv, "po");
+      const dnRes = window.ReconcileEngine.parseMessyText(sc.dnCsv, "dn");
+      applyMessyResult("po", poRes);
+      applyMessyResult("dn", dnRes);
+      renderDemoBar();
+      if (typeof resetWorkflowForNewDoc === "function") {
+        resetWorkflowForNewDoc("切换单据场景");
+      } else {
+        state.manualDecisions = { confirmed: {}, rejected: {}, priceConfirmed: {}, priceDecisions: {}, overageDecisions: {}, concessions: {} };
+        state.roundState = createInitialRoundState(sc.poNo || "", sc.dnNo || "");
+      }
+      runReconcile({ force: true });
+      if (typeof renderLedger === "function") renderLedger();
+    }
+
+    function canModifySourceDocs(actionName) {
+      const role = state.activeRole || "all";
+      const step = (state.workflow && state.workflow.step) || "received";
+      const closedMode = (state.roundState && state.roundState.closedMode) || "";
+      if (role === "boss") {
+        return { ok: false, reason: `权限拦截：老板风控台为只读视角，不可${actionName || "修改单据"}` };
+      }
+      if (closedMode === "short_closed" || closedMode === "all_fulfilled") {
+        return { ok: false, reason: `流程门禁：本采购单已终结关单，不可${actionName || "修改单据"}` };
+      }
+      if (step === "fin_closed") {
+        return { ok: false, reason: `流程门禁：本轮已完成财务关单冻结，不可${actionName || "修改单据"}；如需更正请先点击「撤销本轮关单并重新审批」` };
+      }
+      if (step === "wh_submitted" || step === "pur_confirmed") {
+        return { ok: false, reason: `流程门禁：单据已提交审批流转，不可直接${actionName || "修改原始单据"}；如需更正请先「重置流转」` };
+      }
+      return { ok: true, reason: "" };
+    }
+
+    function runReconcile(opts) {
+      const force = Boolean(opts && opts.force);
+      if (!force) {
+        const stepNow = (state.workflow && state.workflow.step) || "received";
+        const closedModeNow = (state.roundState && state.roundState.closedMode) || "";
+        if (closedModeNow === "short_closed" || closedModeNow === "all_fulfilled" || stepNow === "fin_closed") {
+          showToast("流程门禁：本轮已财务关单冻结，不可重算；如需更正请先执行「撤销本轮关单并重新审批」");
+          return false;
+        }
+      }
+      if (state.poView === "text") {
+        const res = window.ReconcileEngine.parseMessyText($("poInput").value, "po");
+        applyMessyResult("po", res);
+      } else {
+        syncPoTextFromRows();
+      }
+      if (state.dnView === "text") {
+        const res = window.ReconcileEngine.parseMessyText($("dnInput").value, "dn");
+        applyMessyResult("dn", res);
+      } else {
+        syncDnTextFromRows();
+      }
+      state.lines = window.ReconcileEngine.reconcileOrders(state.poRows, state.dnRows, {
+        decisions: state.manualDecisions
+      });
+      state.reconcileStale = false;
+      if (typeof syncLedgerWithCurrentLines === "function") {
+        syncLedgerWithCurrentLines("单据重算联动校验");
+      }
+      renderAll();
+      return true;
+    }
+
+    function getFilteredLines() {
+      return state.lines
+        .map((line, idx) => ({ line, idx }))
+        .filter(({ line }) => {
+          if (state.activeFilter === "error") return line.severity === "error";
+          if (state.activeFilter === "warn") return line.severity === "warn";
+          if (state.activeFilter === "ok") return line.severity === "ok" || line.severity === "info";
+          return true;
+        });
+    }
+
+    function renderFilterBar() {
+      const total = state.lines.length;
+      const errCnt = state.lines.filter(l => l.severity === "error").length;
+      const warnCnt = state.lines.filter(l => l.severity === "warn").length;
+      const okCnt = state.lines.filter(l => l.severity === "ok" || l.severity === "info").length;
+      const filters = [
+        { id: "all", label: `全部明细 (${total})` },
+        { id: "error", label: `仅看异常拦截 (${errCnt})` },
+        { id: "warn", label: `仅看待人工确认 (${warnCnt})` },
+        { id: "ok", label: `账实一致/备品 (${okCnt})` }
+      ];
+      $("filterBar").innerHTML = filters.map(f =>
+        `<button type="button" class="filter-btn ${state.activeFilter === f.id ? "active" : ""}" data-filter="${f.id}">${f.label}</button>`
+      ).join("");
+    }
+
+    function renderAll() {
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      state.notices = window.ReconcileEngine.buildNotices(getMeta(), state.lines, sum);
+
+      const poLineCnt = state.lines.filter(l => !l.isUnordered && !l.isGift).length;
+      const metaNow = getMeta();
+      const quickMeta = $("quickDocMeta");
+      if (quickMeta) {
+        const supText = metaNow.supplier ? metaNow.supplier.slice(0, 12) + (metaNow.supplier.length > 12 ? "…" : "") : "未填供应商";
+        quickMeta.textContent = `${supText} · ${metaNow.poNo || "未填单号"}`;
+      }
+
+      const banner = $("summaryBanner");
+      banner.className = "summary-banner" + (sum.anomalyCount > 0 ? " has-error" : "");
+      banner.innerHTML = sum.anomalyCount > 0
+        ? `
+          <div class="sb-top" style="margin-bottom:0;">
+            <span class="sb-badge">本单检出 ${sum.anomalyCount} 项异常已自动拦截 · 良品可先入库，建议暂扣 ¥${sum.frozenAmt.toFixed(2)}</span>
+            <span class="sb-links"><a href="#secDetail" data-jump-pane="detail">查看异常明细</a> · <a href="#secNotice" data-jump-pane="notice">打开三方协同单</a></span>
+          </div>
+        `
+        : `
+          <div class="sb-top" style="margin-bottom:0;">
+            <span class="sb-badge ok">本单 ${poLineCnt} 项全部账实一致 · 核定可挂账 ¥${sum.payableAmt.toFixed(2)}，可直接放行</span>
+            <span class="sb-links"><a href="#secDetail" data-jump-pane="detail">查看明细</a> · <a href="#secNotice" data-jump-pane="notice">查看入库/挂账单</a></span>
+          </div>
+        `;
+
+      $("kpiGrid").innerHTML = `
+        <div class="kpi brand"><div class="k-lbl">本批应到汇总</div><div class="k-val" style="font-size:${sum.isMixedUnit ? "16px" : "22px"};">${escHtml(sum.expectedUnitText)}</div><div class="k-sub">${sum.isMixedUnit ? "混合单位已按单位拆分，不硬相加" : "单一计量单位"}</div></div>
+        <div class="kpi ok"><div class="k-lbl">实收良品可入库</div><div class="k-val" style="font-size:${sum.isMixedUnit ? "16px" : "22px"};">${escHtml(sum.goodUnitText)}</div><div class="k-sub">允许按良品先办部分入库</div></div>
+        <div class="kpi ${sum.anomalyCount > 0 ? "danger" : "ok"}"><div class="k-lbl">检出异常项 / 差异总数</div><div class="k-val">${sum.anomalyCount} 项 / ${sum.diffAbs}</div><div class="k-sub">${escHtml(sum.diffUnitText)}</div></div>
+        <div class="kpi ok kpi-fin"><div class="k-lbl">核定可挂账应付</div><div class="k-val">¥${sum.payableAmt.toFixed(2)}</div><div class="k-sub">缺价/0元/单位不符自动锁 ¥0.00</div></div>
+        <div class="kpi kpi-fin ${sum.frozenAmt > 0 ? "danger" : ""}"><div class="k-lbl">建议暂扣 / 风险金额</div><div class="k-val">¥${sum.frozenAmt.toFixed(2)}</div><div class="k-sub">不含 0 元备品/赠品</div></div>
+      `;
+
+      renderFilterBar();
+
+      // 仓库视角严格过滤所有价格相关标签（绝不在异常诊断列或导出表暴露任何合同价/送货单价）
+      const PRICE_TAG_RE = /单价不符|缺价待核|报价为0待核|单价冲突|让步折价/;
+      function getVisibleLineTags(line, isWhRole) {
+        const raw = Array.isArray(line.tags) ? line.tags : [];
+        if (!isWhRole) return raw;
+        return raw.filter(t => !PRICE_TAG_RE.test(String(t || "")));
+      }
+
+      // 为每行初始化/还原三岗独立处置留痕，并按「岗位 × 本行实际异常类型（含数量+价格复合异常）」精准收窄下拉菜单
+      function makeLineTraceKey(l) {
+        return `${l.sku || ""}||${l.poName || ""}||${l.dnName || ""}`;
+      }
+      function getContextualRoleActions(roleKey, l) {
+        const hasUnitErr = Boolean(l.unitMismatch || l.missingUnit || l.dnUnitConflict);
+        const hasRawPriceDiff = Boolean(l.receivedQty > 0 && l.hasDnPrice && Math.abs(l.dnPrice - l.poPrice) > 0.005);
+        const hasPriceErr = Boolean(l.missingPrice || l.zeroPrice || hasRawPriceDiff || l.priceConfirmedByPo);
+        const hasShort = !l.isUnordered && !l.isGift && l.diffQty < 0;
+        const rawGood = l.rawGoodQty !== undefined ? l.rawGoodQty : Math.max(0, (Number(l.receivedQty) || 0) - (Number(l.damagedQty) || 0));
+        const hasOver = !l.isUnordered && !l.isGift && (rawGood > l.expectedNow || (Number(l.rejectedOverageQty) || 0) > 0 || (Number(l.freeGiftOverageQty) || 0) > 0);
+        const hasDmg = !l.isUnordered && !l.isGift && l.damagedQty > 0;
+        const isFuzzy = l.matchType === "AI品名模糊对齐" && !l.manualConfirmed;
+        const uniq = arr => [...new Set(arr)];
+
+        if (l.isGift) {
+          if (roleKey === "procurement") return ["核验无异议放行"];
+          return ["备品/赠品免款入账"];
+        }
+        if (l.isUnordered) {
+          if (roleKey === "warehouse") {
+            return [
+              "暂存待核区（待采购确认错发/赠品）",
+              "确认随货赠品/备品先暂存待入库",
+              "当场原车拒收带走（不占库）",
+              "暂存不良/待退区（等顺车拉回）"
+            ];
+          }
+          if (roleKey === "procurement") {
+            return [
+              "待采购确认（错发退回 / 赠品 / 补单）",
+              "要求供应商拉回错发件",
+              "确认作随货免费赠品/备品留库",
+              "补开追加采购单转正收下"
+            ];
+          }
+          if (roleKey === "finance") return ["错发拒付（挂账 ¥0.00）", "备品/赠品免款入账"];
+          return ["暂存待核区（待采购确认错发/赠品）", "现场拒收/暂存待退", "要求供应商拉回错发件", "补开追加采购单转正收下"];
+        }
+        if (hasUnitErr) {
+          if (roleKey === "warehouse") return ["单位不符暂停入库核验", "当场原车拒收带走（不占库）"];
+          if (roleKey === "procurement") return ["待采购向供应商核实单位", "要求供应商重发并更正单据"];
+          if (roleKey === "finance") return ["缺价/单位不符锁账 ¥0.00"];
+          return ["单位不符暂停入库核验", "待采购向供应商核实单位"];
+        }
+        if (l.severity === "ok" && !hasPriceErr && !hasShort && !hasOver && !hasDmg && !isFuzzy) {
+          if (roleKey === "warehouse") return ["按实收良品入库"];
+          if (roleKey === "procurement") return ["核验无异议放行"];
+          if (roleKey === "finance") return ["核准全额挂账放行"];
+          return ["按实收良品入库"];
+        }
+
+        const out = [];
+        if (roleKey === "warehouse") {
+          if (hasDmg) {
+            out.push("事后发现：暂存不良品区待退", "当场原车拒收带走（不占库）", "按实收良品入库", "已顺车交司机带回上轮坏件（签字）");
+          } else if (hasOver) {
+            out.push("暂存超收部分（待采购确认退回/转正/备品）", "按实收良品入库", "当场原车拒收超收部分");
+          } else if (isFuzzy) {
+            out.push("待核对实物型号后再入库", "按实收良品入库", "当场原车拒收带走（不占库）");
+          } else {
+            out.push("按实收良品入库");
+          }
+          return uniq(out);
+        }
+
+        if (roleKey === "procurement") {
+          // 优先给出真实企业里高频的「数量差异 + 价格异常」双维复合处置动作
+          if ((hasShort || hasDmg) && hasPriceErr) {
+            out.push(
+              "要求补发尾货 + 驳回涨价按合同价核销",
+              "不补发短结扣款 + 驳回涨价按合同价核销",
+              "要求补发尾货 + 认可调价改签合同",
+              "待采购同时核实缺货与价格"
+            );
+            if (hasDmg) out.push("让步折价收下坏件 + 按合同原价核销");
+          } else if (hasOver && hasPriceErr) {
+            out.push(
+              "拒收超收退回 + 驳回涨价按合同价核销",
+              "采购同意超收转正入库 + 驳回涨价按合同价核销",
+              "超收作免费备品 + 驳回涨价按合同价核销",
+              "待采购核实超收与价格"
+            );
+          }
+          if (hasShort || hasDmg) {
+            out.push("要求供应商补发尾货", "不补发 · 短结扣款（原车已拒/退回）");
+            if (hasDmg) out.push("不补发 · 坏件就地报废免退", "让步接收（折价收下坏件）");
+          }
+          if (hasOver) {
+            out.push("待采购向供应商核实超收", "拒收超收部分并退回", "采购同意超收转正入库", "确认超收作免费备品（0元）");
+          }
+          if (hasPriceErr) {
+            if (l.missingPrice || l.zeroPrice) out.push("待采购确认", "确认按合同价核销");
+            else out.push("驳回涨价·按合同原价核销", "待采购与供应商核价");
+          }
+          if (isFuzzy) {
+            out.push("待采购确认品名一致", "核验无异议放行");
+          }
+          return out.length ? uniq(out) : ["待采购确认", "核验无异议放行"];
+        }
+
+        if (roleKey === "finance") {
+          if (l.missingPrice || l.zeroPrice) {
+            out.push("缺价/单位不符锁账 ¥0.00");
+          } else {
+            if ((hasShort || hasDmg) && hasPriceErr) {
+              out.push("按合同价挂账实收良品 + 暂扣缺货及涨价差额");
+            }
+            if (hasShort || hasDmg) {
+              out.push("核定良品挂账+暂扣差额（未开票）", "按实收短结扣款（未开票按实收开）", "按实收短结扣款（已开票·红字/下期抵扣）");
+            }
+            if (hasOver) {
+              out.push("核定合同内挂账+暂扣超收款", "按采购转正核准全额挂账");
+            }
+            if (hasPriceErr) {
+              out.push("按合同原价挂账+暂扣涨价差额");
+            }
+          }
+          return out.length ? uniq(out) : ["待财务复核", "核准全额挂账放行"];
+        }
+
+        // 全流程演示模式（保留兼容选项，仅呈现与本行异常相关动作）
+        if (hasOver) out.push("按实收良品入库", "采购同意超收转正入库", "现场拒收/暂存待退");
+        if (hasShort || hasDmg) out.push("按实收良品入库", "联系供应商补发尾货", "按实收扣款结案", "现场拒收/暂存待退");
+        if (hasPriceErr) out.push("通知采购核价", "按实收扣款结案");
+        if (isFuzzy) out.push("按实收良品入库", "现场拒收/暂存待退");
+        return out.length ? uniq(out) : ["按实收良品入库"];
+      }
+
+      function defaultRoleActions(l) {
+        return {
+          warehouse: getContextualRoleActions("warehouse", l)[0],
+          procurement: getContextualRoleActions("procurement", l)[0],
+          finance: getContextualRoleActions("finance", l)[0]
+        };
+      }
+
+      // 构建已驳回配对的反查表，便于在「未到货/错发」行上直接一键撤销错发标记恢复核对
+      const rejectedKeys = Object.keys(state.manualDecisions.rejected || {}).filter(k => state.manualDecisions.rejected[k]);
+      function findRejectedPairKeyForLine(l) {
+        const skuLow = String(l.sku || "").trim().toLowerCase();
+        const poNm = String(l.poName || "").trim();
+        const dnNm = String(l.dnName || "").trim();
+        for (const rk of rejectedKeys) {
+          const [left, right] = rk.split("||");
+          if (!l.isUnordered && left === `${skuLow}|${poNm}`) return rk;
+          if (l.isUnordered && right === `${skuLow === "未知料号" ? "" : skuLow}|${dnNm}`) return rk;
+        }
+        return "";
+      }
+
+      // v1.0 全局唯一权威「岗位 × 步骤」防跨流程权限锁（前端禁用 + 底层函数硬拦截共用同一口径）
+      function getRoleStepPermissions(sumObj) {
+        const role = state.activeRole || "all";
+        const step = (state.workflow && state.workflow.step) || "received";
+        const closedMode = (state.roundState && state.roundState.closedMode) || "";
+        const isFinalEnded = closedMode === "short_closed" || closedMode === "all_fulfilled";
+        const hasAnomaly = sumObj ? sumObj.anomalyCount > 0 : state.lines.some(l => l.severity === "error" || l.severity === "warn");
+
+        const inWhStage = step === "ordered" || step === "received";
+        const inPurStage = step === "wh_submitted" && hasAnomaly;
+        const inFinStage = hasAnomaly ? step === "pur_confirmed" : step === "wh_submitted";
+        const isRoundClosed = step === "fin_closed";
+
+        const canEditQty = !isFinalEnded && !isRoundClosed && ((role === "warehouse" && inWhStage) || (role === "all" && inWhStage));
+        const canEditFuzzy = !isFinalEnded && !isRoundClosed && ((role === "warehouse" && inWhStage) || (role === "procurement" && inPurStage) || role === "all");
+        const canEditPricingOrConcession = !isFinalEnded && !isRoundClosed && ((role === "procurement" && inPurStage) || role === "all");
+        const canEditAction = !isFinalEnded && !isRoundClosed && (
+          (role === "warehouse" && inWhStage) ||
+          (role === "procurement" && inPurStage) ||
+          (role === "finance" && inFinStage) ||
+          role === "all"
+        );
+
+        let actionLockReason = "";
+        if (isFinalEnded) actionLockReason = "本单已终结关单，处置留痕已永久锁定";
+        else if (isRoundClosed) actionLockReason = "本轮已完成财务关单，处置动作已冻结留底";
+        else if (role === "warehouse" && !inWhStage) actionLockReason = "仓库复点已提交锁定，如需更正请先重置流转";
+        else if (role === "procurement" && inWhStage) actionLockReason = "流程门禁：待仓库提交复点结果后解锁采购处置";
+        else if (role === "procurement" && !inPurStage) actionLockReason = hasAnomaly ? "采购追责方案已确认锁定" : "本单无异常，无需采购追责";
+        else if (role === "finance" && !inFinStage) actionLockReason = hasAnomaly ? "流程门禁：须先经仓库复点且采购确认方案后解锁财务核销" : "流程门禁：须先经仓库提交复点结果后解锁财务核销";
+        else if (role === "boss") actionLockReason = "老板风控台为只读督办视角，不可直接修改业务动作";
+
+        const canArchiveLedger = role !== "boss" && role !== "warehouse" && (role === "all" || !inWhStage);
+        const canSeeDecisionPanel = role !== "boss";
+
+        const canStartNextRound = !isFinalEnded && isRoundClosed && (role === "procurement" || role === "warehouse" || role === "all");
+        let nextRoundLockReason = "";
+        if (role === "boss") nextRoundLockReason = "权限拦截：老板风控台仅做只读督办，无权发起补发收货";
+        else if (role === "finance") nextRoundLockReason = "权限拦截：开启下一轮补发收货须由采购或仓库发起";
+        else if (isFinalEnded) nextRoundLockReason = "本采购单已结案终结";
+        else if (!isRoundClosed) nextRoundLockReason = "流程门禁：须先依次完成 ① 仓库提交复点 → ② 采购确认方案 → ③ 财务核准本轮挂账闭环后，方可冻结本轮开启下一轮补发";
+
+        const canShortClose = !isFinalEnded && isRoundClosed && (role === "procurement" || role === "finance" || role === "all");
+        let shortCloseLockReason = "";
+        if (role === "boss") shortCloseLockReason = "权限拦截：老板风控台仅做只读督办，无权直接执行短结关单";
+        else if (role === "warehouse") shortCloseLockReason = "权限拦截：仓库仅负责实物点收，无权决定短结扣款关单";
+        else if (isFinalEnded) shortCloseLockReason = "本采购单已结案终结";
+        else if (!isRoundClosed) shortCloseLockReason = "流程门禁：须先依次完成 ① 仓库提交复点 → ② 采购确认方案 → ③ 财务核准本轮挂账闭环后，方可办理短结扣款关单";
+
+        return {
+          role, step, hasAnomaly, inWhStage, inPurStage, inFinStage, isRoundClosed, isFinalEnded,
+          canEditQty, canEditFuzzy, canEditPricingOrConcession, canEditAction, actionLockReason,
+          canArchiveLedger, canSeeDecisionPanel,
+          canStartNextRound, nextRoundLockReason,
+          canShortClose, shortCloseLockReason
+        };
+      }
+      window._getRoleStepPermissions = getRoleStepPermissions;
+
+      const perm = getRoleStepPermissions(sum);
+      const archBtn = $("archiveBtn");
+      if (archBtn) {
+        archBtn.disabled = !perm.canArchiveLedger;
+        archBtn.title = perm.canArchiveLedger ? "" : "须仓库提交复点后，由采购或财务归档异常台账";
+      }
+
+      const isFuzzyPendingAll = l => l.matchType === "AI品名模糊对齐" && !l.manualConfirmed;
+      const actionHead = $("actionColHead");
+      if (actionHead) actionHead.textContent = ROLE_ACTION_COL_TITLE[state.activeRole] || "本岗处置动作";
+
+      const tbody = $("resultBody");
+      const rows = getFilteredLines();
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;color:#5a6270;padding:18px;">当前筛选条件下无记录</td></tr>`;
+      } else {
+        tbody.innerHTML = rows.map(({ line, idx }) => {
+          const traceKey = makeLineTraceKey(line);
+          const defRa = defaultRoleActions(line);
+          const savedRa = state.roleActionMap[traceKey] || {};
+          line.roleActions = {
+            warehouse: savedRa.warehouse || defRa.warehouse,
+            procurement: savedRa.procurement || defRa.procurement,
+            finance: savedRa.finance || defRa.finance
+          };
+          const roleKey = (state.activeRole === "warehouse" || state.activeRole === "procurement" || state.activeRole === "finance") ? state.activeRole : "all";
+          const opts = getContextualRoleActions(roleKey, line);
+          const currentVal = roleKey === "all" ? line.action : line.roleActions[roleKey];
+          const finalOpts = opts.includes(currentVal) ? opts : [currentVal, ...opts];
+          const wfStep = (state.workflow && state.workflow.step) || "received";
+          const whDoneNow = ["wh_submitted", "pur_confirmed", "fin_closed"].includes(wfStep);
+          const purDoneNow = ["pur_confirmed", "fin_closed"].includes(wfStep);
+          const finDoneNow = wfStep === "fin_closed";
+          const otherTraceHtml = roleKey === "warehouse"
+            ? ""
+            : roleKey === "procurement"
+              ? `<div class="trace-sub">仓:${whDoneNow ? escHtml(line.roleActions.warehouse) : "待仓库提交"}</div>`
+              : roleKey === "finance"
+                ? `<div class="trace-sub">仓:${whDoneNow ? escHtml(line.roleActions.warehouse) : "待仓库提交"} · 采:${purDoneNow ? escHtml(line.roleActions.procurement) : "待采购确认"}</div>`
+                : `<div class="trace-sub">仓:${whDoneNow ? escHtml(line.roleActions.warehouse) : "待提交"} / 采:${purDoneNow ? escHtml(line.roleActions.procurement) : "待确认"} / 财:${finDoneNow ? escHtml(line.roleActions.finance) : "待核销"}</div>`;
+
+          const visibleTags = getVisibleLineTags(line, state.activeRole === "warehouse");
+          const tagHtml = visibleTags.length === 0
+            ? `<span class="tag tag-ok">账实一致</span>`
+            : visibleTags.map(t => {
+                const cls = line.severity === "error" ? "tag-err" : (line.severity === "info" ? "tag-info" : "tag-warn");
+                return `<span class="tag ${cls}">${escHtml(t)}</span>`;
+              }).join("");
+
+          const isFuzzyPending = isFuzzyPendingAll(line);
+          const hitRejKey = findRejectedPairKeyForLine(line);
+          const matchHtml = isFuzzyPending
+            ? (perm.canEditFuzzy
+                ? `<div>${escHtml(line.matchType)}</div><div><button type="button" class="btn-xs btn-xs-ok" data-confirm="${idx}">确认一致</button><button type="button" class="btn-xs btn-xs-err" data-reject="${idx}">标为错发</button></div>`
+                : `<div>${escHtml(line.matchType)}</div><div class="trace-sub">待当前经办岗核验</div>`)
+            : hitRejKey
+              ? (perm.canEditFuzzy
+                  ? `<div>${escHtml(line.matchType)}</div><div><button type="button" class="btn-xs btn-xs-ok" data-unreject="${escHtml(hitRejKey)}">撤销错发(改回一致)</button></div>`
+                  : `<div>${escHtml(line.matchType)}</div><div class="trace-sub">已标错发（当前环节只读）</div>`)
+              : escHtml(line.manualConfirmed ? "已人工确认对齐" : line.matchType);
+
+          const canEditQty = perm.canEditQty;
+
+          const canConcession = !line.isUnordered && !line.isGift && line.damagedQty > 0 && state.activeRole !== "warehouse" && !(line.unitMismatch || line.missingUnit || line.dnUnitConflict || line.missingPrice || line.zeroPrice);
+          const defaultConcPrice = line.concessionQty > 0 ? line.concessionPrice : Math.round(line.poPrice * 0.7 * 100) / 100;
+          const concessionHtml = canConcession
+            ? (line.concessionQty > 0
+                ? `<div class="concession-box">已让步折价收下 ${line.concessionQty} ${escHtml(line.unit)}（¥${line.concessionPrice.toFixed(2)}）${perm.canEditPricingOrConcession ? `<button type="button" class="btn-xs btn-xs-err" data-concession-clear="${idx}">撤销折价</button>` : ""}</div>`
+                : (perm.canEditPricingOrConcession
+                    ? `<div class="concession-box">坏件折价收：<input type="number" step="0.01" min="0" class="concession-input" id="concPrice_${idx}" value="${defaultConcPrice}" /> <button type="button" class="btn-xs btn-xs-ok" data-concession-apply="${idx}">折价收下(${line.damagedQty})</button></div>`
+                    : `<div class="trace-sub">破损折价：须待仓库提交后由采购办理</div>`))
+            : "";
+
+          return `
+            <tr class="sev-${line.severity}">
+              <td><strong>${escHtml(line.sku)}</strong></td>
+              <td>
+                <div>${escHtml(line.poName)}</div>
+                ${line.dnName !== line.poName ? `<div style="font-size:11px;color:#5a6270;">送货单：${escHtml(line.dnName)}</div>` : ""}
+              </td>
+              <td style="font-size:12px;">${matchHtml}</td>
+              <td class="num">${line.expectedNow}${line.prevReceived > 0 ? `<div style="font-size:11px;color:#5a6270;">总${line.orderQty}/已收${line.prevReceived}</div>` : ""}</td>
+              <td class="num">${canEditQty ? `<input class="inline-num" type="number" min="0" value="${line.receivedQty}" data-idx="${idx}" data-field="receivedQty" />` : `<span class="qty-locked" title="${escHtml(perm.isRoundClosed ? "本轮已关单锁定" : "仅仓库在复点提交前可修改实点数量")}">${line.receivedQty}</span>`}</td>
+              <td class="num">${canEditQty ? `<input class="inline-num" type="number" min="0" value="${line.damagedQty}" data-idx="${idx}" data-field="damagedQty" />` : `<span class="qty-locked" title="${escHtml(perm.isRoundClosed ? "本轮已关单锁定" : "仅仓库在复点提交前可修改破损数量")}">${line.damagedQty}</span>`}</td>
+              <td class="num"><strong>${line.goodQty}</strong>${line.rejectedOverageQty > 0 ? `<div style="font-size:11px;color:#b45309;">拒收超收 ${line.rejectedOverageQty}</div>` : ""}${line.freeGiftOverageQty > 0 ? `<div style="font-size:11px;color:#175cd3;">含免费备品 ${line.freeGiftOverageQty}</div>` : ""}</td>
+              <td class="num" style="font-weight:700;color:${line.diffQty < 0 ? "#b42318" : (line.diffQty > 0 ? "#b54708" : (line.isGift ? "#175cd3" : "#067647"))}">${line.diffQty > 0 ? "+" + line.diffQty : line.diffQty}</td>
+              <td class="num col-price">
+                <div>¥${line.poPrice.toFixed(2)}</div>
+                ${line.missingPrice ? `<div style="color:#b42318;font-size:11px;">送:缺价</div>${perm.canEditPricingOrConcession ? `<button type="button" class="btn-xs btn-xs-ok" data-price-confirm="${idx}">按合同价核销</button>` : `<div class="trace-sub">待采购核价</div>`}` : ""}
+                ${line.zeroPrice ? `<div style="color:#b42318;font-size:11px;">送:¥0.00</div>${perm.canEditPricingOrConcession ? `<button type="button" class="btn-xs btn-xs-ok" data-price-confirm="${idx}">按合同价核销</button>` : `<div class="trace-sub">待采购核价</div>`}` : ""}
+                ${!line.missingPrice && !line.zeroPrice && Math.abs(line.dnPrice - line.poPrice) > 0.005 ? `<div style="color:#b42318;font-size:11px;">送:¥${line.dnPrice.toFixed(2)}</div>` : ""}
+              </td>
+              <td class="num col-amt">¥${line.actualGoodAmt.toFixed(2)}${line.overRecvAmt > 0 ? `<div style="color:#b54708;font-size:11px;">超收暂扣:¥${line.overRecvAmt.toFixed(2)}</div>` : ""}${line.concessionAmt > 0 ? `<div style="color:#067647;font-size:11px;">含折价:¥${line.concessionAmt.toFixed(2)}</div>` : ""}</td>
+              <td>${tagHtml}${concessionHtml}</td>
+              <td>
+                <select class="inline-sel" data-idx="${idx}" data-field="action" ${perm.canEditAction ? "" : `disabled title="${escHtml(perm.actionLockReason)}"`}>
+                  ${finalOpts.map(opt =>
+                    `<option value="${opt}" ${currentVal === opt ? "selected" : ""}>${opt}</option>`
+                  ).join("")}
+                </select>
+                ${perm.canEditAction ? "" : `<div class="trace-sub" style="color:#b45309;">🔒 ${escHtml(perm.actionLockReason)}</div>`}
+                ${otherTraceHtml}
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      $("noticeBox").textContent = state.notices[state.activeTab] || "";
+    }
+
+    // 绑定双单据表格编辑与删行（统一流转/关单门禁 + hasDnPrice 维护 + 过期脏标记）
+    function handleDocInput(e) {
+      const doc = e.target.dataset.doc;
+      const idx = parseInt(e.target.dataset.idx, 10);
+      const field = e.target.dataset.field;
+      if (!doc || !Number.isInteger(idx) || !field) return;
+      const docGate = canModifySourceDocs("修改原始单据");
+      if (!docGate.ok) {
+        showToast(docGate.reason);
+        renderPoTable(); renderDnTable();
+        return;
+      }
+      const permDoc = window._getRoleStepPermissions ? window._getRoleStepPermissions() : { isRoundClosed: false, canEditQty: true };
+      if (doc === "dn" && (field === "receivedQty" || field === "damagedQty") && !permDoc.canEditQty) {
+        showToast("内控拦截：仅仓库在复点提交前可修改送货实收与破损数");
+        renderDnTable();
+        return;
+      }
+      const arr = doc === "po" ? state.poRows : state.dnRows;
+      if (!arr[idx]) return;
+      if (doc === "dn" && field === "dnPrice") {
+        const raw = String(e.target.value ?? "").trim();
+        if (raw === "") {
+          arr[idx].hasDnPrice = false;
+          arr[idx].dnPrice = 0;
+          e.target.classList.add("missing-price-input");
+        } else {
+          const num = parseFloat(raw);
+          arr[idx].hasDnPrice = Number.isFinite(num);
+          arr[idx].dnPrice = Number.isFinite(num) ? Math.max(0, num) : 0;
+          e.target.classList.toggle("missing-price-input", !arr[idx].hasDnPrice);
+        }
+      } else if (["orderQty", "unitPrice", "prevReceived", "receivedQty", "damagedQty"].includes(field)) {
+        const num = parseFloat(e.target.value);
+        arr[idx][field] = Number.isFinite(num) ? Math.max(0, num) : 0;
+      } else {
+        arr[idx][field] = e.target.value;
+      }
+      state.hasLocalDirty = true;
+      state.reconcileStale = true;
+      if (doc === "po") syncPoTextFromRows();
+      else syncDnTextFromRows();
+    }
+    $("poTableBody").addEventListener("input", handleDocInput);
+    $("dnTableBody").addEventListener("input", handleDocInput);
+    ["poInput", "dnInput"].forEach(id => {
+      if ($(id)) {
+        $(id).addEventListener("input", () => {
+          const docGate = canModifySourceDocs("修改单据文本");
+          if (!docGate.ok) {
+            showToast(docGate.reason);
+            if (id === "poInput") syncPoTextFromRows();
+            else syncDnTextFromRows();
+            return;
+          }
+          state.hasLocalDirty = true;
+          state.reconcileStale = true;
+        });
+      }
+    });
+
+    function handleDocDelete(e) {
+      const doc = e.target.dataset.del;
+      const idx = parseInt(e.target.dataset.idx, 10);
+      if (!doc || !Number.isInteger(idx)) return;
+      const docGate = canModifySourceDocs("删除单据明细行");
+      if (!docGate.ok) {
+        showToast(docGate.reason);
+        return;
+      }
+      state.hasLocalDirty = true;
+      state.reconcileStale = true;
+      if (doc === "po") {
+        state.poRows.splice(idx, 1);
+        renderPoTable();
+        syncPoTextFromRows();
+      } else {
+        state.dnRows.splice(idx, 1);
+        renderDnTable();
+        syncDnTextFromRows();
+      }
+    }
+    $("poTableBody").addEventListener("click", handleDocDelete);
+    $("dnTableBody").addEventListener("click", handleDocDelete);
+
+    $("poAddRowBtn").onclick = () => {
+      const docGate = canModifySourceDocs("新增采购单明细行");
+      if (!docGate.ok) { showToast(docGate.reason); return; }
+      state.hasLocalDirty = true;
+      state.reconcileStale = true;
+      state.poRows.push({ id: "po_" + Date.now(), sku: "", name: "", unit: "个", orderQty: 0, unitPrice: 0, prevReceived: 0 });
+      renderPoTable();
+      syncPoTextFromRows();
+    };
+    $("dnAddRowBtn").onclick = () => {
+      const docGate = canModifySourceDocs("新增送货单明细行");
+      if (!docGate.ok) { showToast(docGate.reason); return; }
+      state.hasLocalDirty = true;
+      state.reconcileStale = true;
+      state.dnRows.push({ id: "dn_" + Date.now(), sku: "", name: "", unit: "", receivedQty: 0, dnPrice: 0, hasDnPrice: false, damagedQty: 0, note: "" });
+      renderDnTable();
+      syncDnTextFromRows();
+    };
+
+    // 唯一权威「界面处置动作 → 结构化引擎业务决策」映射，杜绝文案与计算口径脱节
+    function parseActionDecisions(roleKey, actionText) {
+      const txt = String(actionText || "").trim();
+      const res = { priceDecision: null, overageDecision: null };
+      if (!txt) return res;
+
+      // 1. 价格维度决策（采购/综合模式生效）
+      if (roleKey === "procurement" || roleKey === "all") {
+        if (/确认按合同价核销|按合同原价核销|按合同价核销/.test(txt)) {
+          res.priceDecision = "contract";
+        } else if (/认可调价改签合同/.test(txt)) {
+          res.priceDecision = "reprice_pending";
+        } else if (/待采购与供应商核价|待采购同时核实缺货与价格|待采购核实超收与价格|待采购确认|通知采购核价/.test(txt)) {
+          res.priceDecision = "pending";
+        }
+      }
+
+      // 2. 超收维度决策（仓库可当场拒收，采购可拒收/转正/免费备品/待核）
+      if (/采购同意超收转正入库/.test(txt)) {
+        res.overageDecision = "approved";
+      } else if (/免费备品/.test(txt)) {
+        res.overageDecision = "free_gift";
+      } else if (/拒收超收/.test(txt)) {
+        res.overageDecision = "reject";
+      } else if (/暂存超收部分|待采购向供应商核实超收|待采购核实超收与价格|按实收良品入库/.test(txt)) {
+        res.overageDecision = "pending";
+      }
+      return res;
+    }
+
+    function applyActionDecisionsToLine(line, roleKey, actionText) {
+      const dec = parseActionDecisions(roleKey, actionText);
+      const pKey = line.priceKey || window.ReconcileEngine.makePriceDecisionKey(line.sku, line.poName, line.dnName);
+      if (!state.manualDecisions.priceDecisions) state.manualDecisions.priceDecisions = {};
+      if (!state.manualDecisions.overageDecisions) state.manualDecisions.overageDecisions = {};
+
+      if (dec.priceDecision !== null) {
+        line.priceDecision = dec.priceDecision;
+        line.priceConfirmedByPo = dec.priceDecision === "contract";
+        state.manualDecisions.priceDecisions[pKey] = dec.priceDecision;
+        if (dec.priceDecision === "contract") {
+          state.manualDecisions.priceConfirmed[pKey] = true;
+        } else {
+          delete state.manualDecisions.priceConfirmed[pKey];
+        }
+      }
+      if (dec.overageDecision !== null) {
+        line.overageDecision = dec.overageDecision;
+        state.manualDecisions.overageDecisions[pKey] = dec.overageDecision;
+        if (dec.overageDecision === "approved") {
+          line.action = "采购同意超收转正入库";
+        } else if (line.action === "采购同意超收转正入库") {
+          line.action = "按实收良品入库";
+        }
+      }
+      return dec;
+    }
+
+    $("poViewTableBtn").onclick = () => switchDocView("po", "table");
+    $("poViewTextBtn").onclick = () => switchDocView("po", "text");
+    $("dnViewTableBtn").onclick = () => switchDocView("dn", "table");
+    $("dnViewTextBtn").onclick = () => switchDocView("dn", "text");
+
+    // 筛选条点击
+    $("filterBar").addEventListener("click", e => {
+      const f = e.target.dataset.filter;
+      if (!f) return;
+      state.activeFilter = f;
+      renderAll();
+    });
+
+    // 核对表内修改实收、破损、处置动作 & 模糊对齐人工闭环
+    $("resultBody").addEventListener("change", e => {
+      const idx = parseInt(e.target.dataset.idx, 10);
+      const field = e.target.dataset.field;
+      if (!Number.isInteger(idx) || !field) return;
+      const line = state.lines[idx];
+      if (!line) return;
+
+      if (field === "action") {
+        const permNow = window._getRoleStepPermissions ? window._getRoleStepPermissions() : { canEditAction: true, actionLockReason: "" };
+        if (!permNow.canEditAction) {
+          showToast(permNow.actionLockReason || "当前流程节点不可修改处置动作");
+          renderAll();
+          return;
+        }
+        const val = e.target.value;
+        const traceKey = `${line.sku || ""}||${line.poName || ""}||${line.dnName || ""}`;
+        if (!state.roleActionMap[traceKey]) state.roleActionMap[traceKey] = {};
+        if (state.activeRole === "warehouse" || state.activeRole === "procurement" || state.activeRole === "finance") {
+          state.roleActionMap[traceKey][state.activeRole] = val;
+          if (!line.roleActions) line.roleActions = {};
+          line.roleActions[state.activeRole] = val;
+          const roleCn = state.activeRole === "warehouse" ? "仓库" : (state.activeRole === "procurement" ? "采购" : "财务");
+          applyActionDecisionsToLine(line, state.activeRole, val);
+          if (typeof addWorkflowLog === "function") {
+            addWorkflowLog(roleCn, "登记处置动作", `${line.sku} → ${val}`);
+          }
+        } else {
+          line.action = val;
+          applyActionDecisionsToLine(line, "all", val);
+          if (val === "采购同意超收转正入库") state.roleActionMap[traceKey].procurement = val;
+          if (val === "现场拒收/暂存待退" || val === "按实收良品入库" || val === "单位不符暂停入库核验") state.roleActionMap[traceKey].warehouse = val;
+          if (val === "按实收扣款结案") state.roleActionMap[traceKey].finance = val;
+          if (typeof addWorkflowLog === "function") {
+            addWorkflowLog("综合", "登记处置动作", `${line.sku} → ${val}`);
+          }
+        }
+        state.hasLocalDirty = true;
+        window.ReconcileEngine.evaluateLine(line);
+        if (typeof syncLedgerWithCurrentLines === "function") {
+          syncLedgerWithCurrentLines("更新行级处置决策");
+        }
+      } else {
+        const permNow = window._getRoleStepPermissions ? window._getRoleStepPermissions() : { canEditQty: true };
+        if (!permNow.canEditQty) {
+          showToast("内控拦截：仅仓库在复点提交前可修改实收与破损数量");
+          renderAll();
+          return;
+        }
+        const val = Math.max(0, parseFloat(e.target.value) || 0);
+        if (field === "damagedQty" && val > line.receivedQty) {
+          line.damagedQty = line.receivedQty;
+          showToast("破损数不能超过实收数，已自动校正");
+        } else {
+          line[field] = val;
+          if (field === "receivedQty" && line.damagedQty > line.receivedQty) {
+            line.damagedQty = line.receivedQty;
+            showToast("破损数不能超过实收数，已自动校正");
+          }
+        }
+        window.ReconcileEngine.evaluateLine(line);
+        state.hasLocalDirty = true;
+        // 反向同步回送货单表格与文本区（支持单行直接回写、多行拆行保总和分摊回写、未到货行自动补录）
+        if (line.isAllocatedSplit) {
+          showToast("该行来自同料号多行采购分摊，若需重算不丢失请在上方送货单明细修改");
+        } else if (Array.isArray(line.dnRowIndices) && line.dnRowIndices.length === 1) {
+          const di = line.dnRowIndices[0];
+          if (state.dnRows[di]) {
+            state.dnRows[di].receivedQty = line.receivedQty;
+            state.dnRows[di].damagedQty = line.damagedQty;
+            renderDnTable();
+            syncDnTextFromRows();
+          }
+        } else if (Array.isArray(line.dnRowIndices) && line.dnRowIndices.length > 1) {
+          const validIndices = line.dnRowIndices.filter(di => Boolean(state.dnRows[di]));
+          if (validIndices.length > 0) {
+            let recvRemain = line.receivedQty;
+            let dmgRemain = line.damagedQty;
+            validIndices.forEach((di, pos) => {
+              const row = state.dnRows[di];
+              const isLast = pos === validIndices.length - 1;
+              const newRecv = isLast ? recvRemain : Math.min(recvRemain, Math.max(0, Number(row.receivedQty) || 0));
+              const newDmg = isLast ? Math.min(dmgRemain, newRecv) : Math.min(dmgRemain, newRecv, Math.max(0, Number(row.damagedQty) || 0));
+              row.receivedQty = newRecv;
+              row.damagedQty = newDmg;
+              recvRemain = Math.max(0, recvRemain - newRecv);
+              dmgRemain = Math.max(0, dmgRemain - newDmg);
+            });
+            // 若前序行截断导致仍有剩余破损未分配，顺延补齐至有空余容量的源行
+            if (dmgRemain > 0) {
+              for (let k = 0; k < validIndices.length && dmgRemain > 0; k++) {
+                const row = state.dnRows[validIndices[k]];
+                const cap = Math.max(0, row.receivedQty - row.damagedQty);
+                const add = Math.min(cap, dmgRemain);
+                row.damagedQty += add;
+                dmgRemain -= add;
+              }
+            }
+            renderDnTable();
+            syncDnTextFromRows();
+            showToast(`已将复点结果同步分摊回写至 ${validIndices.length} 条拆行送货明细`);
+          }
+        } else if ((!line.dnRowIndices || line.dnRowIndices.length === 0) && !line.isUnordered && !line.isGift && line.receivedQty > 0) {
+          const newIdx = state.dnRows.length;
+          state.dnRows.push({
+            id: "dn_field_" + Date.now(),
+            sku: line.sku === "未编码" ? "" : line.sku,
+            name: line.poName,
+            unit: line.poUnit || line.unit || "",
+            receivedQty: line.receivedQty,
+            dnPrice: 0,
+            hasDnPrice: false,
+            damagedQty: line.damagedQty,
+            note: "现场复点补录",
+            priceConflict: false
+          });
+          line.dnRowIndices = [newIdx];
+          line.dnUnit = line.poUnit || line.unit || "";
+          line.hasDnPrice = false;
+          line.dnPrice = 0;
+          window.ReconcileEngine.evaluateLine(line);
+          renderDnTable();
+          syncDnTextFromRows();
+          showToast("已将现场补录实收同步写入送货单（待核单价）");
+        }
+        if (typeof syncLedgerWithCurrentLines === "function") {
+          syncLedgerWithCurrentLines("仓库现场修改实收/破损数");
+        }
+      }
+      renderAll();
+    });
+
+    $("resultBody").addEventListener("click", e => {
+      const cIdx = e.target.dataset.confirm;
+      const rIdx = e.target.dataset.reject;
+      const unrejKey = e.target.dataset.unreject;
+      const pIdx = e.target.dataset.priceConfirm;
+      const concApplyIdx = e.target.dataset.concessionApply;
+      const concClearIdx = e.target.dataset.concessionClear;
+      const permClick = window._getRoleStepPermissions ? window._getRoleStepPermissions() : { canEditFuzzy: true, canEditPricingOrConcession: true };
+      if (unrejKey) {
+        if (!permClick.canEditFuzzy) { showToast("当前环节不可修改品名对齐状态"); return; }
+        if (state.manualDecisions.rejected && state.manualDecisions.rejected[unrejKey]) {
+          delete state.manualDecisions.rejected[unrejKey];
+          state.hasLocalDirty = true;
+          if (typeof addWorkflowLog === "function") {
+            addWorkflowLog(state.activeRole === "warehouse" ? "仓库" : "人工", "撤销错发标记", "已恢复原品名模糊对齐状态，可重新点击确认一致");
+          }
+          runReconcile();
+          showToast("已撤销错发标记并恢复原对齐行，现在可点击「确认一致」");
+        }
+        return;
+      }
+      if (concApplyIdx !== undefined) {
+        if (!permClick.canEditPricingOrConcession) { showToast("流程门禁：须待仓库提交后由采购办理破损折价"); return; }
+        const idxNum = parseInt(concApplyIdx, 10);
+        const line = state.lines[idxNum];
+        if (!line) return;
+        const inp = $("concPrice_" + idxNum);
+        const priceVal = inp ? Math.max(0, parseFloat(inp.value) || 0) : Math.round(line.poPrice * 0.7 * 100) / 100;
+        const cappedPrice = Math.min(line.poPrice, priceVal);
+        line.concessionQty = line.damagedQty;
+        line.concessionPrice = cappedPrice;
+        const pKey = line.priceKey || window.ReconcileEngine.makePriceDecisionKey(line.sku, line.poName, line.dnName);
+        if (!state.manualDecisions.concessions) state.manualDecisions.concessions = {};
+        state.manualDecisions.concessions[pKey] = { qty: line.damagedQty, price: cappedPrice };
+        const traceKey = `${line.sku || ""}||${line.poName || ""}||${line.dnName || ""}`;
+        if (!state.roleActionMap[traceKey]) state.roleActionMap[traceKey] = {};
+        state.roleActionMap[traceKey].procurement = "让步接收（折价收下坏件）";
+        state.hasLocalDirty = true;
+        window.ReconcileEngine.evaluateLine(line);
+        if (typeof addWorkflowLog === "function") {
+          addWorkflowLog("采购", "确认让步折价接收", `${line.sku} 破损 ${line.damagedQty} 件按 ¥${cappedPrice.toFixed(2)} 收下，折让止损 ¥${line.concessionSaveAmt.toFixed(2)}`);
+        }
+        renderAll();
+        showToast(`已按 ¥${cappedPrice.toFixed(2)} 让步折价收下 ${line.damagedQty} 件（重算保留）`);
+        return;
+      }
+      if (concClearIdx !== undefined) {
+        if (!permClick.canEditPricingOrConcession) { showToast("流程门禁：当前环节不可撤销破损折价"); return; }
+        const idxNum = parseInt(concClearIdx, 10);
+        const line = state.lines[idxNum];
+        if (!line) return;
+        line.concessionQty = 0;
+        line.concessionPrice = 0;
+        const pKey = line.priceKey || window.ReconcileEngine.makePriceDecisionKey(line.sku, line.poName, line.dnName);
+        if (state.manualDecisions.concessions) delete state.manualDecisions.concessions[pKey];
+        state.hasLocalDirty = true;
+        window.ReconcileEngine.evaluateLine(line);
+        if (typeof addWorkflowLog === "function") {
+          addWorkflowLog("采购", "撤销让步折价", `${line.sku} 已恢复破损拒收口径`);
+        }
+        renderAll();
+        showToast("已撤销让步折价，恢复破损拒收口径");
+        return;
+      }
+      if (pIdx !== undefined) {
+        if (!permClick.canEditPricingOrConcession) { showToast("流程门禁：须待仓库提交后由采购确认按合同价核销"); return; }
+        const line = state.lines[parseInt(pIdx, 10)];
+        if (!line) return;
+        line.priceConfirmedByPo = true;
+        line.priceDecision = "contract";
+        const pKey = line.priceKey || window.ReconcileEngine.makePriceDecisionKey(line.sku, line.poName, line.dnName);
+        state.manualDecisions.priceConfirmed[pKey] = true;
+        if (!state.manualDecisions.priceDecisions) state.manualDecisions.priceDecisions = {};
+        state.manualDecisions.priceDecisions[pKey] = "contract";
+        state.hasLocalDirty = true;
+        window.ReconcileEngine.evaluateLine(line);
+        if (typeof syncLedgerWithCurrentLines === "function") {
+          syncLedgerWithCurrentLines("采购确认按合同价核销");
+        }
+        renderAll();
+        showToast("已确认按合同价核销，恢复挂账金额（重算保留）");
+        return;
+      }
+      if (cIdx !== undefined) {
+        if (!permClick.canEditFuzzy) { showToast("流程门禁：当前环节不可修改模糊对齐状态"); return; }
+        const line = state.lines[parseInt(cIdx, 10)];
+        if (!line) return;
+        line.manualConfirmed = true;
+        if (line.pairKey) {
+          state.manualDecisions.confirmed[line.pairKey] = true;
+          delete state.manualDecisions.rejected[line.pairKey];
+        }
+        state.hasLocalDirty = true;
+        window.ReconcileEngine.evaluateLine(line);
+        if (typeof syncLedgerWithCurrentLines === "function") {
+          syncLedgerWithCurrentLines("人工确认品名一致");
+        }
+        renderAll();
+        showToast("已人工确认对齐，模糊预警已解除（重算保留）");
+      } else if (rIdx !== undefined) {
+        if (!permClick.canEditFuzzy) { showToast("流程门禁：当前环节不可标为错发"); return; }
+        const idx = parseInt(rIdx, 10);
+        const line = state.lines[idx];
+        if (!line) return;
+        if (line.pairKey) {
+          state.manualDecisions.rejected[line.pairKey] = true;
+          delete state.manualDecisions.confirmed[line.pairKey];
+          state.hasLocalDirty = true;
+          runReconcile();
+          showToast("已永久标为错发并拆分为未到货 + 错发待退货（重算不会回退）");
+          return;
+        }
+        // 兜底：若无 pairKey，保留全部业务字段后手动拆分
+        const poLine = window.ReconcileEngine.evaluateLine({
+          rowId: line.rowId + "_po",
+          sku: line.sku,
+          poName: line.poName,
+          dnName: "—",
+          unit: line.poUnit || line.unit,
+          poUnit: line.poUnit || line.unit,
+          dnUnit: "",
+          orderQty: line.orderQty,
+          prevReceived: line.prevReceived,
+          expectedNow: line.expectedNow,
+          receivedQty: 0,
+          damagedQty: 0,
+          goodQty: 0,
+          poPrice: line.poPrice,
+          dnPrice: line.poPrice,
+          hasDnPrice: true,
+          priceConfirmedByPo: false,
+          matchType: "未到货（人工驳回模糊对齐）",
+          confidence: 0,
+          manualConfirmed: false,
+          dnRowIndices: [],
+          note: "人工判定送货品名不符，视为未到货",
+          action: "联系供应商补发尾货",
+          isUnordered: false,
+          isGift: false
+        });
+        const extraLine = window.ReconcileEngine.evaluateLine({
+          rowId: line.rowId + "_wrong",
+          sku: "错发待核",
+          poName: "（采购单无此项）",
+          dnName: line.dnName,
+          unit: line.dnUnit || line.unit,
+          poUnit: "",
+          dnUnit: line.dnUnit || line.unit,
+          orderQty: 0,
+          prevReceived: 0,
+          expectedNow: 0,
+          receivedQty: line.receivedQty,
+          damagedQty: line.damagedQty,
+          goodQty: line.goodQty,
+          poPrice: 0,
+          dnPrice: line.dnPrice,
+          hasDnPrice: Boolean(line.hasDnPrice),
+          priceConfirmedByPo: false,
+          matchType: "未订购错发（人工标定）",
+          confidence: 0,
+          manualConfirmed: false,
+          dnRowIndices: Array.isArray(line.dnRowIndices) ? line.dnRowIndices.slice() : [],
+          note: "原模糊匹配被人工标为错发待退货",
+          action: "现场拒收/暂存待退",
+          isUnordered: true,
+          isGift: false
+        });
+        state.lines.splice(idx, 1, poLine, extraLine);
+        state.hasLocalDirty = true;
+        renderAll();
+        showToast("已拆分为未到货 + 错发待退货两行，并重算金额");
+      }
+    });
+
+    // 通知单 Tab（仓库视角禁止切至采购/财务通知单）
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        if (state.activeRole === "warehouse" && btn.dataset.tab !== "warehouse") {
+          showToast("仓库视角已脱敏，仅允许查看仓库入库凭单");
+          return;
+        }
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.activeTab = btn.dataset.tab;
+        $("noticeBox").textContent = state.notices[state.activeTab] || "";
+      };
+    });
+
+    $("runBtn").onclick = () => {
+      if (runReconcile()) showToast("已完成自动核对");
+    };
+
+    $("copyNoticeBtn").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("noticeBox").textContent);
+        showToast("已复制当前通知单，可直接粘贴发给对应责任人");
+      } catch {
+        showToast("复制失败，请手动选中复制");
+      }
+    };
+
+    // 导出真 .xlsx 多工作表台账（仓库视角强制阻断全量财务导出，仅允许导出无价仓库收货单；全部文本防公式注入）
+    $("exportCsvBtn").onclick = () => {
+      if (state.activeRole === "warehouse") {
+        $("exportDeptXlsxBtn").click();
+        return;
+      }
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      if (window.XLSX) {
+        const wb = window.XLSX.utils.book_new();
+        const s1 = window.XLSX.utils.aoa_to_sheet(safeSheetAoa([
+          ["供应商", meta.supplier || "未填", "采购单号", meta.poNo || "未填", "送货单号", meta.dnNo || "未填"],
+          ["本批应到汇总", sum.expectedUnitText, "实收良品汇总", sum.goodUnitText, "差异汇总", sum.diffUnitText],
+          ["合同应到总额", sum.poTotalAmt, "核定可挂账应付", sum.payableAmt, "建议暂扣/风险额", sum.frozenAmt]
+        ]));
+        window.XLSX.utils.book_append_sheet(wb, s1, "核对汇总");
+        const s2Head = ["料号", "订单品名", "送货品名", "单位", "匹配方式", "本批应到", "实收数", "破损数", "良品入库", "数量差异", "合同单价", "送货单价", "可挂账金额", "超收暂扣", "异常诊断", "处置动作"];
+        const s2Body = state.lines.map(l => [l.sku, l.poName, l.dnName, l.unit, l.matchType, l.expectedNow, l.receivedQty, l.damagedQty, l.goodQty, l.diffQty, l.poPrice, l.hasDnPrice === false ? "缺价" : l.dnPrice, l.actualGoodAmt, l.overRecvAmt || 0, l.tags.join("|"), l.action]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeSheetAoa([s2Head, ...s2Body])), "逐行核对明细");
+        const s3Head = ["归档时间", "采购单号", "送货单号", "供应商", "料号", "品名", "异常标签", "涉及风险额", "状态"];
+        const s3Body = state.ledger.map(x => [x.createdAt, x.poNo, x.dnNo, x.supplier, x.sku, x.name, (x.tags || []).join("|"), x.riskAmt, x.status]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeSheetAoa([s3Head, ...s3Body])), "异常追责台账");
+        window.XLSX.writeFile(wb, `汽配到货对账台账_${meta.poNo || "导出"}.xlsx`);
+        showToast("已导出多工作表 Excel 台账 (.xlsx)");
+        return;
+      }
+      const csv = window.ReconcileEngine.exportLedgerCsv(meta, state.lines);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `汽配到货对账台账_${meta.poNo || "导出"}.csv`;
+      a.click();
+      showToast("已导出异常对账台账 CSV");
+    };
+
+    // 导出当前部门专用 Excel (.xlsx)（仓库视角强制锁死仅导无价仓库凭单）
+    $("exportDeptXlsxBtn").onclick = () => {
+      if (!window.XLSX) { showToast("未加载本地 SheetJS 库"); return; }
+      const meta = getMeta();
+      const wb = window.XLSX.utils.book_new();
+      const no = meta.poNo || "导出";
+      const dept = state.activeRole === "warehouse" ? "warehouse" : state.activeTab;
+      if (dept === "warehouse") {
+        const head = ["料号", "品名", "单位", "本批应到", "现场实收", "破损隔离", "良品入库", "处理建议"];
+        const body = state.lines.map(l => [l.sku, l.poName !== "（采购单无此项）" ? l.poName : l.dnName, l.unit, l.expectedNow, l.receivedQty, l.damagedQty, l.goodQty, l.action]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeSheetAoa([head, ...body])), "仓库部分入库凭单");
+        window.XLSX.writeFile(wb, `仓库部分入库凭单_${no}.xlsx`);
+      } else if (dept === "procurement") {
+        const anomalies = state.lines.filter(l => l.severity === "error" || l.severity === "warn");
+        const head = ["料号", "品名", "单位", "差异数", "异常标签", "处理建议", "备注"];
+        const body = anomalies.map(l => [l.sku, l.poName !== "（采购单无此项）" ? l.poName : l.dnName, l.unit, l.diffQty, l.tags.join("、"), l.action, l.note]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeSheetAoa([head, ...body])), "采购差异追责表");
+        window.XLSX.writeFile(wb, `采购供应商差异追责表_${no}.xlsx`);
+      } else {
+        const head = ["料号", "品名", "合同应到额", "送货开票额", "核定可挂账额", "建议暂扣/风险额", "风险原因"];
+        const body = state.lines.map(l => [l.sku, l.poName, l.expectedAmt, l.dnBilledAmt, l.actualGoodAmt, l.riskAmt, l.tags.join("、")]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeSheetAoa([head, ...body])), "财务应付核销表");
+        window.XLSX.writeFile(wb, `财务应付核销与暂扣表_${no}.xlsx`);
+      }
+      showToast("已导出当前部门专用 Excel (.xlsx)");
+    };
+
+    // 通用文件导入（支持 .xlsx / .xls / .csv / .tsv / .txt + 严格岗位与流程门禁 + 自动透视）
+    function handleImportedFile(f, doc, opts) {
+      if (!f) return false;
+      const asNewDoc = Boolean(opts && opts.asNewDoc);
+      if (state.activeRole === "boss") {
+        showToast("权限拦截：老板风控台为只读视角，不可导入单据");
+        return false;
+      }
+      const stepNow = (state.workflow && state.workflow.step) || "received";
+      const closedModeNow = (state.roundState && state.roundState.closedMode) || "";
+      const isSubmittedOrClosed = stepNow === "wh_submitted" || stepNow === "pur_confirmed" || stepNow === "fin_closed" || closedModeNow === "short_closed" || closedModeNow === "all_fulfilled";
+      if (isSubmittedOrClosed && !asNewDoc) {
+        showToast("流程门禁：当前单据已提交审批或已关单冻结，禁止直接导入覆盖；请先「撤销关单/重置流转」或切换新单据后再导入");
+        return false;
+      }
+      const ext = (f.name.split(".").pop() || "").toLowerCase();
+      const reader = new FileReader();
+      reader.onload = () => {
+        if ((ext === "xlsx" || ext === "xls") && window.XLSX) {
+          const wb = window.XLSX.read(new Uint8Array(reader.result), { type: "array" });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows2D = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+          const res = window.ReconcileEngine.parseMessyMatrix(rows2D, doc);
+          applyMessyResult(doc, res);
+          if (doc === "po") syncPoTextFromRows(); else syncDnTextFromRows();
+          if (typeof resetWorkflowForNewDoc === "function") resetWorkflowForNewDoc(asNewDoc ? "作为新单据导入 Excel" : "导入新 Excel 单据");
+          runReconcile({ force: true });
+          showToast(`已导入 Excel：${f.name}（定位第 ${res.headerRowIndex + 1} 行表头，过滤 ${res.skippedFooterRows} 行噪音）`);
+        } else {
+          const text = window.ReconcileEngine.decodeCsvBuffer(reader.result);
+          if (doc === "po") $("poInput").value = text; else $("dnInput").value = text;
+          const res = window.ReconcileEngine.parseMessyText(text, doc);
+          applyMessyResult(doc, res);
+          if (typeof resetWorkflowForNewDoc === "function") resetWorkflowForNewDoc(asNewDoc ? "作为新单据导入文本" : "导入新文本单据");
+          runReconcile({ force: true });
+          showToast(`已导入并自动透视：${f.name}`);
+        }
+      };
+      reader.readAsArrayBuffer(f);
+      return true;
+    }
+
+    function bindFileInput(inputId, doc, paneId) {
+      $(inputId).addEventListener("change", e => {
+        handleImportedFile(e.target.files[0], doc);
+        e.target.value = "";
+      });
+      const pane = $(paneId);
+      if (!pane) return;
+      pane.addEventListener("dragover", e => { e.preventDefault(); pane.classList.add("dragover"); });
+      pane.addEventListener("dragleave", () => pane.classList.remove("dragover"));
+      pane.addEventListener("drop", e => {
+        e.preventDefault();
+        pane.classList.remove("dragover");
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleImportedFile(f, doc);
+      });
+    }
+    bindFileInput("poFile", "po", "poDropPane");
+    bindFileInput("dnFile", "dn", "dnDropPane");
+
+    // 下载杂乱测试真表（供评委下载后自动展开单据区并高亮拖放框 3 秒，零门槛亲测）
+    function highlightDropPane(paneId) {
+      const el = $(paneId);
+      if (!el) return;
+      el.classList.remove("drop-guide-pulse");
+      void el.offsetWidth;
+      el.classList.add("drop-guide-pulse");
+      setTimeout(() => el.classList.remove("drop-guide-pulse"), 3200);
+    }
+
+    function downloadJudgeSampleExcel(kind) {
+      if (!window.XLSX) { showToast("未加载本地 SheetJS 库"); return; }
+      const pack = window.JUDGE_SAMPLE_EXCEL;
+      if (!pack) { showToast("未找到杂乱测试样表数据"); return; }
+      const wb = window.XLSX.utils.book_new();
+      state.step1Expanded = true;
+      if (typeof applyStep1Visibility === "function") applyStep1Visibility();
+      if (kind === "po") {
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(pack.poRows2D), pack.poSheetName);
+        window.XLSX.writeFile(wb, pack.poFilename);
+        highlightDropPane("poDropPane");
+        showToast("已下载杂乱测试采购单，请直接拖入左侧高亮虚线框体验自动透视");
+      } else {
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(pack.dnRows2D), pack.dnSheetName);
+        window.XLSX.writeFile(wb, pack.dnFilename);
+        highlightDropPane("dnDropPane");
+        showToast("已下载杂乱测试送货单，请直接拖入右侧高亮虚线框体验自动锁账");
+      }
+    }
+    if ($("dlMessyPoBtn")) $("dlMessyPoBtn").onclick = () => downloadJudgeSampleExcel("po");
+    if ($("dlMessyDnBtn")) $("dlMessyDnBtn").onclick = () => downloadJudgeSampleExcel("dn");
+    if ($("quickDlPoBtn")) $("quickDlPoBtn").onclick = () => downloadJudgeSampleExcel("po");
+    if ($("quickDlDnBtn")) $("quickDlDnBtn").onclick = () => downloadJudgeSampleExcel("dn");
+
+    // 下载模板(.xlsx) 与 清空按钮
+    $("poTplBtn").onclick = () => {
+      if (!window.XLSX) { showToast("未加载本地 SheetJS 库"); return; }
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([
+        ["料号", "品名规格", "单位", "订购数量", "合同单价", "已历史入库"],
+        ["QP-W012", "12mm棘轮梅花扳手", "把", 100, 18.5, 0]
+      ]), "采购订单模板");
+      window.XLSX.writeFile(wb, "采购订单导入模板.xlsx");
+    };
+    $("dnTplBtn").onclick = () => {
+      if (!window.XLSX) { showToast("未加载本地 SheetJS 库"); return; }
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([
+        ["料号", "送货品名", "单位", "实收数量", "送货单价", "破损数", "备注"],
+        ["QP-W012", "12mm棘轮梅花扳手", "把", 98, 18.5, 0, "少发2把"]
+      ]), "送货单模板");
+      window.XLSX.writeFile(wb, "送货单导入模板.xlsx");
+    };
+    $("poClearBtn").onclick = () => {
+      const docGate = canModifySourceDocs("清空采购订单");
+      if (!docGate.ok) { showToast(docGate.reason); return; }
+      state.hasLocalDirty = true;
+      state.poRows = [];
+      $("poInput").value = "";
+      renderPoTable();
+      $("poMappingBar").classList.remove("show");
+      if (typeof resetWorkflowForNewDoc === "function") resetWorkflowForNewDoc("清空采购订单");
+      runReconcile({ force: true });
+      showToast("已清空采购订单");
+    };
+    $("dnClearBtn").onclick = () => {
+      const docGate = canModifySourceDocs("清空送货单");
+      if (!docGate.ok) { showToast(docGate.reason); return; }
+      state.hasLocalDirty = true;
+      state.dnRows = [];
+      $("dnInput").value = "";
+      renderDnTable();
+      $("dnMappingBar").classList.remove("show");
+      if (typeof resetWorkflowForNewDoc === "function") resetWorkflowForNewDoc("清空送货单");
+      runReconcile({ force: true });
+      showToast("已清空送货单");
+    };
+
+    // 异常追责与尾货追踪台账（localStorage 持久化）
+    function loadLedger() {
+      try {
+        const raw = localStorage.getItem(LEDGER_KEY);
+        state.ledger = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(state.ledger)) state.ledger = [];
+      } catch {
+        state.ledger = [];
+      }
+    }
+
+    function saveLedger() {
+      try {
+        localStorage.setItem(LEDGER_KEY, JSON.stringify(state.ledger));
+      } catch (_) {}
+    }
+
+    // 当已归档单据被修正、重算或决策更新后，自动按稳定异常 ID 联动台账，防止过期旧风险滞留老板看板
+    function syncLedgerWithCurrentLines(triggerReason) {
+      if (!Array.isArray(state.ledger) || state.ledger.length === 0) return 0;
+      const meta = getMeta();
+      const curPo = String(meta.poNo || "").trim();
+      const curDn = String(meta.dnNo || "").trim();
+      if (!curPo) return 0;
+      const now = new Date().toLocaleString("zh-CN", { hour12: false });
+      const lineByKey = new Map();
+      (state.lines || []).forEach(l => {
+        const k = makeLedgerBaseKey(curPo, curDn || "未填", l.sku);
+        lineByKey.set(k, l);
+      });
+      let changed = 0;
+      state.ledger.forEach(item => {
+        if (String(item.status || "").startsWith("已闭环")) return;
+        if (String(item.poNo || "").trim() !== curPo) return;
+        if (curDn && String(item.dnNo || "").trim() !== curDn) return;
+        const k = item.dedupKey || makeLedgerBaseKey(item.poNo, item.dnNo, item.sku);
+        const hit = lineByKey.get(k);
+        const oldRisk = Math.round((Number(item.riskAmt) || 0) * 100) / 100;
+        const oldTagsStr = (item.tags || []).join("|");
+        if (!Array.isArray(item.history)) item.history = [];
+
+        if (!hit || (hit.severity !== "error" && hit.severity !== "warn")) {
+          if (item.status !== "待复核" || oldRisk !== 0 || !item.staleNotice) {
+            item.prevRiskAmt = oldRisk;
+            item.riskAmt = 0;
+            item.tags = ["原异常已消除·待人工复核"];
+            item.status = "待复核";
+            item.staleNotice = `单据已修正（原风险 ¥${oldRisk.toFixed(2)} 已清零，待人工复核确认）`;
+            item.history.push({ time: now, action: triggerReason || "单据修正联动", detail: `原异常已消除，风险额 ¥${oldRisk.toFixed(2)} → ¥0.00，状态置为待复核` });
+            changed++;
+          }
+        } else {
+          const newRisk = window.ReconcileEngine.calcLineFrozenAmt(hit);
+          const newTagsStr = (hit.tags || []).join("|");
+          if (Math.abs(newRisk - oldRisk) > 0.005 || newTagsStr !== oldTagsStr) {
+            item.prevRiskAmt = oldRisk;
+            item.riskAmt = newRisk;
+            item.tags = (hit.tags || []).slice();
+            item.status = "待复核";
+            item.staleNotice = `原单据数据已变动（风险 ¥${oldRisk.toFixed(2)} → ¥${newRisk.toFixed(2)}，待复核）`;
+            item.history.push({ time: now, action: triggerReason || "单据修正联动", detail: `风险额 ¥${oldRisk.toFixed(2)} → ¥${newRisk.toFixed(2)}，状态置为待复核` });
+            changed++;
+          }
+        }
+      });
+      if (changed > 0) {
+        saveLedger();
+        renderLedger();
+        if (typeof renderBossDashboard === "function" && state.activeRole === "boss") renderBossDashboard();
+      }
+      return changed;
+    }
+
+    function renderLedger() {
+      const meta = getMeta();
+      const curPo = meta.poNo || "";
+      const isClosedSt = s => String(s || "").startsWith("已闭环");
+      const allIndexed = state.ledger.map((item, idx) => ({ item, idx }));
+      const curIndexed = curPo ? allIndexed.filter(x => x.item.poNo === curPo) : allIndexed;
+      const shown = state.ledgerScope === "all" ? allIndexed : curIndexed;
+
+      const counts = { "待供应商确认": 0, "待补发尾货": 0, "待财务扣款": 0, "待复核": 0, "已闭环": 0 };
+      let openRisk = 0;
+      shown.forEach(({ item }) => {
+        if (isClosedSt(item.status)) counts["已闭环"]++;
+        else {
+          counts[item.status] = (counts[item.status] || 0) + 1;
+          openRisk += Math.max(0, Number(item.riskAmt) || 0);
+        }
+      });
+      const scopeToggleHtml = `
+        <span style="margin-left:auto;display:inline-flex;gap:6px;">
+          <button type="button" class="btn-xs ${state.ledgerScope === "current" ? "btn-xs-ok" : ""}" id="btnLedgerCurrent">仅看本单 (${curIndexed.length})</button>
+          <button type="button" class="btn-xs ${state.ledgerScope === "all" ? "btn-xs-ok" : ""}" id="btnLedgerAll">全部历史 (${allIndexed.length})</button>
+        </span>
+      `;
+      $("ledgerStats").innerHTML = `
+        <span>${state.ledgerScope === "all" ? "全部历史" : "本单"}笔数：<strong>${shown.length}</strong></span>
+        <span>待供应商确认：<strong>${counts["待供应商确认"]}</strong></span>
+        <span>待补发尾货：<strong>${counts["待补发尾货"]}</strong></span>
+        <span>待财务扣款：<strong>${counts["待财务扣款"]}</strong></span>
+        ${counts["待复核"] > 0 ? `<span style="color:#b45309;">待复核：<strong>${counts["待复核"]}</strong></span>` : ""}
+        <span>已闭环：<strong>${counts["已闭环"]}</strong></span>
+        <span>未闭环风险额：<strong style="color:#b42318;">¥${openRisk.toFixed(2)}</strong></span>
+        ${scopeToggleHtml}
+      `;
+      if ($("btnLedgerCurrent")) $("btnLedgerCurrent").onclick = () => { state.ledgerScope = "current"; renderLedger(); };
+      if ($("btnLedgerAll")) $("btnLedgerAll").onclick = () => { state.ledgerScope = "all"; renderLedger(); };
+
+      const tbody = $("ledgerBody");
+      const isReadOnlyLedger = state.activeRole === "boss";
+      if (shown.length === 0) {
+        const extraHint = state.ledgerScope === "current" && allIndexed.length > 0
+          ? `（历史上另有 ${allIndexed.length} 笔其他采购单的归档记录，点上方「全部历史」可查看）`
+          : "";
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#5a6270;padding:16px;">当前采购单（${escHtml(curPo || "未填")}）暂无归档记录，仓库提交后点击右上角「将本单异常归档至追踪台账」即可留存${extraHint}。</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = shown.map(({ item, idx }) => {
+        const closed = isClosedSt(item.status);
+        const statusCellHtml = closed
+          ? `<span class="tag tag-ok">${escHtml(item.status)}</span>${item.closedAt ? `<div style="font-size:11px;color:#5a6270;margin-top:2px;">${escHtml(item.closedBy || "系统")} · ${escHtml(item.closedAt)}</div>` : ""}`
+          : `<select class="inline-sel" data-ledger-status="${idx}" ${isReadOnlyLedger ? 'disabled title="老板视角只读"' : ""}>
+              ${LEDGER_MANUAL_STATUS_OPTIONS.map(s => `<option value="${s}" ${item.status === s ? "selected" : ""}>${s}</option>`).join("")}
+            </select>`;
+        return `
+        <tr>
+          <td style="font-size:12px;color:#5a6270;white-space:nowrap;">${escHtml(item.createdAt)}</td>
+          <td style="font-size:12px;"><div><strong>${escHtml(item.poNo)}</strong> / ${escHtml(item.dnNo)}</div><div style="color:#5a6270;">${escHtml(item.supplier)}</div></td>
+          <td style="font-size:12px;"><div><strong>${escHtml(item.sku)}</strong></div><div style="color:#5a6270;">${escHtml(item.name)}</div></td>
+          <td>${(item.tags || []).map(t => `<span class="tag ${item.status === "待复核" ? "tag-warn" : "tag-err"}">${escHtml(t)}</span>`).join("")}${item.staleNotice ? `<div style="font-size:11px;color:#b45309;margin-top:2px;">⚠ ${escHtml(item.staleNotice)}</div>` : ""}</td>
+          <td class="num">¥${(Number(item.riskAmt) || 0).toFixed(2)}</td>
+          <td>${statusCellHtml}</td>
+          <td style="text-align:center;">${closed || isReadOnlyLedger ? `<span style="color:#98a2b3;font-size:11px;" title="已闭环或只读记录受保护">锁定</span>` : `<button type="button" class="row-del-btn" data-ledger-del="${idx}" title="删除此条">×</button>`}</td>
+        </tr>
+      `;
+      }).join("");
+    }
+
+    $("archiveBtn").onclick = () => {
+      const permArc = window._getRoleStepPermissions ? window._getRoleStepPermissions() : { canArchiveLedger: true };
+      if (!permArc.canArchiveLedger) {
+        showToast("流程门禁：须仓库提交复点后，由采购或财务归档异常台账");
+        return;
+      }
+      const meta = getMeta();
+      const anomalies = state.lines.filter(l => l.severity === "error" || l.severity === "warn");
+      if (anomalies.length === 0) {
+        showToast("当前单据无异常项，无需归档");
+        return;
+      }
+      const now = new Date().toLocaleString("zh-CN", { hour12: false });
+      let added = 0, updated = 0;
+      anomalies.forEach(l => {
+        const riskVal = window.ReconcileEngine.calcLineFrozenAmt(l);
+        const poNo = meta.poNo || "未填";
+        const dnNo = meta.dnNo || "未填";
+        const dedupKey = makeLedgerBaseKey(poNo, dnNo, l.sku);
+        const existing = state.ledger.find(x =>
+          x.dedupKey === dedupKey || makeLedgerBaseKey(x.poNo, x.dnNo, x.sku) === dedupKey
+        );
+        if (existing) {
+          existing.dedupKey = dedupKey;
+          existing.tags = l.tags.slice();
+          existing.riskAmt = riskVal;
+          existing.createdAt = now;
+          existing.staleNotice = "";
+          if (existing.status === "待复核") existing.status = l.diffQty < 0 ? "待补发尾货" : "待供应商确认";
+          updated++;
+        } else {
+          state.ledger.unshift({
+            id: "lg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            dedupKey,
+            createdAt: now,
+            poNo,
+            dnNo,
+            supplier: meta.supplier || "未填",
+            sku: l.sku,
+            name: l.poName !== "（采购单无此项）" ? l.poName : l.dnName,
+            tags: l.tags.slice(),
+            riskAmt: riskVal,
+            status: l.diffQty < 0 ? "待补发尾货" : "待供应商确认",
+            staleNotice: "",
+            history: [{ time: now, action: "归档入账", detail: `初始风险额 ¥${riskVal.toFixed(2)}` }]
+          });
+          added++;
+        }
+      });
+      saveLedger();
+      renderLedger();
+      if (typeof renderBossDashboard === "function" && state.activeRole === "boss") renderBossDashboard();
+      if (typeof broadcastSnapshot === "function") broadcastSnapshot(`异常台账已更新（新增 ${added} / 更新 ${updated}）`);
+      showToast(`新增 ${added} 条，更新 ${updated} 条既有记录（已自动去重）`);
+    };
+
+    $("clearLedgerBtn").onclick = () => {
+      if (state.activeRole === "boss") { showToast("权限拦截：老板只读视角不可清空台账"); return; }
+      if (state.ledger.length === 0) return;
+      state.hasLocalDirty = true;
+      state.ledger = [];
+      saveLedger();
+      renderLedger();
+      if (typeof renderBossDashboard === "function" && state.activeRole === "boss") renderBossDashboard();
+      if (typeof broadcastSnapshot === "function") broadcastSnapshot("异常追踪台账已清空");
+      showToast("已清空追踪台账");
+    };
+
+    $("ledgerBody").addEventListener("change", e => {
+      const idx = parseInt(e.target.dataset.ledgerStatus, 10);
+      if (!Number.isInteger(idx) || !state.ledger[idx]) return;
+      if (state.activeRole === "boss") {
+        showToast("权限拦截：老板只读视角不可修改台账状态");
+        renderLedger();
+        return;
+      }
+      const nextStatus = String(e.target.value || "").trim();
+      const curItem = state.ledger[idx];
+      if (String(curItem.status || "").startsWith("已闭环")) {
+        showToast("内控拦截：已正式闭环的台账凭证已锁定，不可手动篡改");
+        renderLedger();
+        return;
+      }
+      if (nextStatus.startsWith("已闭环") || !LEDGER_MANUAL_STATUS_OPTIONS.includes(nextStatus)) {
+        showToast("内控拦截：禁止手动将台账改为「已闭环」，须走正式补发结清或短结关单流程自动闭环");
+        renderLedger();
+        return;
+      }
+      curItem.status = nextStatus;
+      if (nextStatus !== "待复核") curItem.staleNotice = "";
+      if (!Array.isArray(curItem.history)) curItem.history = [];
+      curItem.history.push({ time: new Date().toLocaleString("zh-CN", { hour12: false }), action: "人工更新跟进状态", detail: `状态更新为 ${nextStatus}` });
+      state.hasLocalDirty = true;
+      saveLedger();
+      renderLedger();
+      if (typeof renderBossDashboard === "function" && state.activeRole === "boss") renderBossDashboard();
+      if (typeof broadcastSnapshot === "function") broadcastSnapshot(`台账状态已更新：${curItem.sku} → ${curItem.status}`);
+    });
+
+    $("ledgerBody").addEventListener("click", e => {
+      const idx = parseInt(e.target.dataset.ledgerDel, 10);
+      if (!Number.isInteger(idx) || !state.ledger[idx]) return;
+      if (state.activeRole === "boss") { showToast("权限拦截：老板只读视角不可删除台账记录"); return; }
+      if (String(state.ledger[idx].status || "").startsWith("已闭环")) {
+        showToast("内控拦截：已正式闭环的留底凭证不可删除");
+        return;
+      }
+      const removed = state.ledger[idx];
+      state.hasLocalDirty = true;
+      state.ledger.splice(idx, 1);
+      saveLedger();
+      renderLedger();
+      if (typeof renderBossDashboard === "function" && state.activeRole === "boss") renderBossDashboard();
+      if (typeof broadcastSnapshot === "function") broadcastSnapshot(`已删除台账记录：${removed ? removed.sku : ""}`);
+      showToast("已删除台账记录");
+    });
+
+    // 打印现场收货异常签字确认单
+    $("printSlipBtn").onclick = () => {
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const anomalies = state.lines.filter(l => l.severity === "error" || l.severity === "warn");
+      const now = new Date().toLocaleString("zh-CN", { hour12: false });
+      const rowsHtml = anomalies.length === 0
+        ? `<tr><td colspan="7" style="text-align:center;padding:16px;">本次到货账实一致，无异常项。</td></tr>`
+        : anomalies.map(l => `
+          <tr>
+            <td>${escHtml(l.sku)}</td>
+            <td>${escHtml(l.poName !== "（采购单无此项）" ? l.poName : l.dnName)}</td>
+            <td style="text-align:right;">${l.expectedNow}</td>
+            <td style="text-align:right;">${l.receivedQty}</td>
+            <td style="text-align:right;">${l.damagedQty}</td>
+            <td>${escHtml(l.tags.join("、"))}</td>
+            <td>${escHtml(l.action)}</td>
+          </tr>
+        `).join("");
+
+      const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>现场收货异常签字确认单</title>
+        <style>
+          body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#111;padding:28px;font-size:13px;}
+          h2{text-align:center;margin:0 0 6px;font-size:20px;}
+          .sub{text-align:center;color:#555;font-size:12px;margin-bottom:16px;}
+          .meta{display:flex;flex-wrap:wrap;gap:18px;border:1px solid #ccc;padding:10px 14px;margin-bottom:14px;}
+          table{width:100%;border-collapse:collapse;margin-bottom:16px;}
+          th,td{border:1px solid #999;padding:7px 8px;text-align:left;}
+          th{background:#f2f4f6;}
+          .sum{border:1px solid #999;padding:10px 14px;margin-bottom:28px;background:#fafafa;}
+          .signs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:36px;}
+          .sign-box{border-top:1px solid #333;padding-top:8px;font-weight:600;}
+        </style></head><body>
+        <h2>汽配供应链 · 现场收货异常签字确认单</h2>
+        <div class="sub">打印时间：${escHtml(now)}</div>
+        <div class="meta">
+          <div><strong>供应商：</strong>${escHtml(meta.supplier || "未填")}</div>
+          <div><strong>采购单号：</strong>${escHtml(meta.poNo || "未填")}</div>
+          <div><strong>送货单号：</strong>${escHtml(meta.dnNo || "未填")}</div>
+        </div>
+        <table>
+          <thead><tr><th>料号</th><th>品名</th><th>本批应到</th><th>实收</th><th>破损</th><th>异常说明</th><th>现场处置</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        ${state.activeRole === "warehouse" ? "" : `<div class="sum">
+          <strong>金额汇总：</strong>合同应到 ¥${sum.poTotalAmt.toFixed(2)} ｜ 核定可挂账 ¥${sum.payableAmt.toFixed(2)} ｜ <strong>建议暂扣 / 风险金额 ¥${sum.frozenAmt.toFixed(2)}</strong>
+        </div>`}
+        <div class="signs">
+          <div class="sign-box">仓库收货员签字：</div>
+          <div class="sign-box">送货司机签字：</div>
+          <div class="sign-box">签收日期：</div>
+        </div>
+        <script>window.onload = function(){ window.print(); };<\/script>
+      </body></html>`;
+
+      const win = window.open("", "_blank", "width=900,height=680");
+      if (!win) {
+        showToast("浏览器拦截了打印窗口，请允许弹窗后重试");
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    };
+
+    // 外部结构化明细严格边界校验（阻断 Infinity / NaN / 负数 / 异常超大数污染，保留 sanitizeOcrItems 兼容历史验算）
+    const OCR_MAX_QTY = 10000000;
+    const OCR_MAX_PRICE = 10000000;
+    function sanitizeOcrItems(items) {
+      const validRows = [];
+      const rejectedReasons = [];
+      if (!Array.isArray(items)) return { validRows, rejectedReasons: ["items 非数组"] };
+      items.forEach((it, i) => {
+        if (!it || typeof it !== "object") {
+          rejectedReasons.push(`第${i + 1}行格式非法`);
+          return;
+        }
+        const sku = String(it.sku ?? "").trim();
+        const name = String(it.name ?? "").trim();
+        if (!sku && !name) {
+          rejectedReasons.push(`第${i + 1}行缺少料号与品名`);
+          return;
+        }
+        const recv = Number(it.receivedQty);
+        const dmg = it.damagedQty === null || it.damagedQty === "" || it.damagedQty === undefined ? 0 : Number(it.damagedQty);
+        if (!Number.isFinite(recv) || recv < 0 || recv > OCR_MAX_QTY) {
+          rejectedReasons.push(`第${i + 1}行(${sku || name})实收数量异常(${it.receivedQty})`);
+          return;
+        }
+        if (!Number.isFinite(dmg) || dmg < 0 || dmg > OCR_MAX_QTY) {
+          rejectedReasons.push(`第${i + 1}行(${sku || name})破损数量异常(${it.damagedQty})`);
+          return;
+        }
+        const hasDnPrice = !(it.dnPrice === null || it.dnPrice === "" || it.dnPrice === undefined);
+        let dnPrice = 0;
+        if (hasDnPrice) {
+          const p = Number(it.dnPrice);
+          if (!Number.isFinite(p) || p < 0 || p > OCR_MAX_PRICE) {
+            rejectedReasons.push(`第${i + 1}行(${sku || name})送货单价异常(${it.dnPrice})`);
+            return;
+          }
+          dnPrice = p;
+        }
+        validRows.push({
+          id: "ext_" + validRows.length,
+          sku,
+          name,
+          unit: String(it.unit ?? "").trim(),
+          receivedQty: recv,
+          dnPrice,
+          hasDnPrice,
+          damagedQty: Math.min(dmg, recv),
+          note: String(it.note ?? "").trim(),
+          priceConflict: false
+        });
+      });
+      return { validRows, rejectedReasons };
+    }
+
+    // ===== v0.4 多角色工作视角切换 + 滑动胶囊 + 财务四柱 + 老板风控看板 + 商务动效 =====
+    const ROLE_HINTS = {
+      all: "当前视角：全流程演示 · 完整展示导入透视、核对拦截、三方协同与尾货追责闭环。",
+      warehouse: "当前视角：仓库收货台 · 已自动脱敏隐藏进货单价与财务金额，专注现场实点、破损拒收、部分入库与司机签字留证。",
+      procurement: "当前视角：采购追责台 · 默认收起原始录入区，聚焦异常拦截、模糊对齐确认、超收转正审批与供应商追责。",
+      finance: "当前视角：财务核销台 · 展示四柱核销总览条，严控缺价/0元/单位不符自动锁 ¥0.00，一键导出财务核销表。",
+      boss: "当前视角：老板风控看板 · 全局汇总拦截止损金额、异常闭环率与高风险供应商预警榜。"
+    };
+
+    state.activeRole = "all";
+    state.step1Expanded = false;
+    state.activePane = "detail";
+    state.showAllPanes = false;
+
+    function applyWorkspacePane() {
+      const sections = [
+        { key: "detail", el: $("secDetail") },
+        { key: "notice", el: $("secNotice") },
+        { key: "ledger", el: $("secLedger") },
+        { key: "audit", el: $("secAudit") }
+      ];
+      if (state.activeRole === "warehouse" && state.activePane === "ledger") {
+        state.activePane = "detail";
+      }
+      document.querySelectorAll("#workspaceTabs .ws-tab-btn").forEach(b => {
+        b.classList.toggle("active", !state.showAllPanes && b.dataset.pane === state.activePane);
+      });
+      const toggleBtn = $("toggleAllPanesBtn");
+      if (toggleBtn) toggleBtn.textContent = state.showAllPanes ? "恢复单屏聚焦" : "展开全页长览";
+
+      sections.forEach(s => {
+        if (!s.el) return;
+        const visible = state.showAllPanes || state.activePane === s.key || (state.activeRole === "boss" && s.key === "audit");
+        s.el.classList.toggle("ws-hidden", !visible);
+      });
+    }
+
+    function switchWorkspacePane(pane) {
+      state.showAllPanes = false;
+      state.activePane = pane;
+      applyWorkspacePane();
+    }
+
+    function animateNumber(el, target, prefix = "", decimals = 2, suffix = "") {
+      if (!el) return;
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const end = Number(target) || 0;
+      if (reduced) {
+        el.textContent = prefix + end.toFixed(decimals) + suffix;
+        return;
+      }
+      const start = 0;
+      const dur = 360;
+      const t0 = performance.now();
+      function tick(now) {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = start + (end - start) * eased;
+        el.textContent = prefix + val.toFixed(decimals) + suffix;
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function positionRoleSlider() {
+      const bar = $("roleBar");
+      const slider = $("roleSlider");
+      const active = bar && bar.querySelector(`.role-btn[data-role="${state.activeRole}"]`);
+      if (!bar || !slider || !active) return;
+      slider.style.width = active.offsetWidth + "px";
+      slider.style.transform = `translateX(${active.offsetLeft - 4}px)`;
+    }
+
+    function triggerStageEnter() {
+      const targets = [
+        $("bossDashboard"),
+        $("financeFourPillars"),
+        $("summaryBanner"),
+        $("kpiGrid"),
+        $("secDetail"),
+        $("secNotice"),
+        $("secLedger")
+      ].filter(Boolean);
+      targets.forEach((el, i) => {
+        el.classList.remove("stage-enter", "stage-delay-1", "stage-delay-2", "stage-delay-3");
+        void el.offsetWidth;
+        el.classList.add("stage-enter");
+        if (i % 3 === 1) el.classList.add("stage-delay-1");
+        if (i % 3 === 2) el.classList.add("stage-delay-2");
+      });
+    }
+
+    function applyStep1Visibility() {
+      const card = $("step1Card");
+      const bar = $("step1CollapsedBar");
+      if (!card || !bar) return;
+      if (state.activeRole === "boss") {
+        card.style.display = "none";
+        bar.classList.remove("show");
+        return;
+      }
+      // v0.8 首屏减法：默认收起重型双栏录入表，只露出单行快捷场景条；用户随时可一键展开编辑/拖入 Excel
+      const autoFold = !state.step1Expanded;
+      card.style.display = autoFold ? "none" : "block";
+      bar.classList.toggle("show", autoFold);
+    }
+
+    function renderFinanceFourPillars() {
+      const box = $("financeFourPillars");
+      if (!box) return;
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const billedTotal = state.lines
+        .filter(l => !l.isGift)
+        .reduce((acc, l) => acc + (Number(l.dnBilledAmt) || 0), 0);
+      box.innerHTML = `
+        <div class="pillar-card"><div class="p-lbl">合同应到总额</div><div class="p-val" id="fpPo">¥0.00</div></div>
+        <div class="pillar-card"><div class="p-lbl">送货单开票总额</div><div class="p-val" id="fpDn">¥0.00</div></div>
+        <div class="pillar-card ok"><div class="p-lbl">核定可挂账应付</div><div class="p-val" id="fpPay">¥0.00</div></div>
+        <div class="pillar-card danger"><div class="p-lbl">建议暂扣 / 风险冻结额</div><div class="p-val" id="fpFreeze">¥0.00</div></div>
+      `;
+      animateNumber($("fpPo"), sum.poTotalAmt, "¥", 2);
+      animateNumber($("fpDn"), billedTotal, "¥", 2);
+      animateNumber($("fpPay"), sum.payableAmt, "¥", 2);
+      animateNumber($("fpFreeze"), sum.frozenAmt, "¥", 2);
+    }
+
+    function renderBossDashboard() {
+      const box = $("bossDashboard");
+      if (!box) return;
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const calcLineFrozen = window.ReconcileEngine.calcLineFrozenAmt;
+
+      // 稳定异常键去重：当前单据已归档到台账的异常只计一次，绝不重复叠加止损金额
+      const isLedgerClosed = s => String(s || "").startsWith("已闭环");
+      const archivedKeys = new Set(
+        state.ledger.map(x => x.dedupKey || makeLedgerBaseKey(x.poNo, x.dnNo, x.sku))
+      );
+      const openLedger = state.ledger.filter(x => !isLedgerClosed(x.status));
+      const openLedgerAmt = openLedger.reduce((acc, x) => acc + Math.max(0, Number(x.riskAmt) || 0), 0);
+
+      const unarchivedCurrentAnomalies = state.lines.filter(l => {
+        if (l.severity !== "error" && l.severity !== "warn") return false;
+        const k = makeLedgerBaseKey(meta.poNo, meta.dnNo, l.sku);
+        return !archivedKeys.has(k);
+      });
+      const unarchivedCurrentAmt = state.roundState.closedMode === "short_closed"
+        ? 0
+        : unarchivedCurrentAnomalies.reduce((acc, l) => acc + calcLineFrozen(l), 0);
+      const totalRiskStop = Math.round((unarchivedCurrentAmt + openLedgerAmt) * 100) / 100;
+      const lineConcessionSaved = state.lines.reduce((acc, l) => acc + (Number(l.concessionSaveAmt) || 0), 0);
+      const settledStopAmt = Math.round(((Number(state.roundState.shortCloseSavedAmt) || 0) + lineConcessionSaved) * 100) / 100;
+
+      const totalLedger = state.ledger.length;
+      const closedLedger = state.ledger.filter(x => isLedgerClosed(x.status)).length;
+      const closeRate = totalLedger > 0 ? Math.round((closedLedger / totalLedger) * 100) : (sum.anomalyCount === 0 || state.roundState.closedMode ? 100 : 0);
+
+      // 按供应商汇总异常榜（仅统计未归档本单异常 + 未闭环台账异常，避免归档后翻倍）
+      const supMap = {};
+      const addSup = (name, amt, tags) => {
+        const key = name || "未填供应商";
+        if (!supMap[key]) supMap[key] = { name: key, count: 0, riskAmt: 0, tagSet: new Set() };
+        supMap[key].count++;
+        supMap[key].riskAmt += Math.max(0, Number(amt) || 0);
+        (tags || []).forEach(t => supMap[key].tagSet.add(t));
+      };
+      unarchivedCurrentAnomalies.forEach(l => {
+        addSup(meta.supplier, calcLineFrozen(l), l.tags);
+      });
+      openLedger.forEach(x => addSup(x.supplier, x.riskAmt, x.tags));
+
+      const supList = Object.values(supMap).sort((a, b) => b.riskAmt - a.riskAmt);
+      const highRiskCnt = supList.filter(s => s.riskAmt > 0 || s.count >= 2).length;
+
+      const supRows = supList.length === 0
+        ? `<tr><td colspan="5" style="text-align:center;color:#5a6270;padding:16px;">当前无异常供应商记录</td></tr>`
+        : supList.map(s => {
+            const lvl = s.riskAmt >= 1000 || s.count >= 3 ? ["tag-err", "高风险预警"] : (s.riskAmt > 0 ? ["tag-warn", "关注观察"] : ["tag-ok", "正常稳定"]);
+            return `<tr>
+              <td><strong>${escHtml(s.name)}</strong></td>
+              <td class="num">${s.count} 次</td>
+              <td class="num" style="color:#b42318;font-weight:700;">¥${s.riskAmt.toFixed(2)}</td>
+              <td>${[...s.tagSet].slice(0, 3).map(t => `<span class="tag tag-err">${escHtml(t)}</span>`).join("")}</td>
+              <td><span class="tag ${lvl[0]}">${lvl[1]}</span></td>
+            </tr>`;
+          }).join("");
+
+      const topAnomalies = state.lines
+        .filter(l => l.severity === "error" || l.severity === "warn")
+        .map(l => ({ l, frozen: calcLineFrozen(l) }))
+        .sort((a, b) => b.frozen - a.frozen)
+        .slice(0, 5);
+
+      const topHtml = topAnomalies.length === 0
+        ? `<div style="color:#067647;font-size:13px;padding:10px 0;">本单账实一致，无待督办异常。</div>`
+        : topAnomalies.map(({ l, frozen }) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eaedf2;font-size:13px;">
+            <div>
+              <strong>${escHtml(l.sku)}</strong> ${escHtml(l.poName !== "（采购单无此项）" ? l.poName : l.dnName)}
+              <span style="margin-left:6px;">${l.tags.map(t => `<span class="tag tag-err">${escHtml(t)}</span>`).join("")}</span>
+            </div>
+            <div style="font-weight:700;color:#b42318;white-space:nowrap;">风险 ¥${frozen.toFixed(2)}</div>
+          </div>
+        `).join("");
+
+      const wfStep = (state.workflow && state.workflow.step) || "received";
+      const wfNodes = {
+        ordered: ["curr", "pending", "pending", "pending"],
+        received: ["done", "curr", "pending", "pending"],
+        wh_submitted: ["done", "done", sum.anomalyCount > 0 ? "curr" : "done", sum.anomalyCount > 0 ? "pending" : "curr"],
+        pur_confirmed: ["done", "done", "done", "curr"],
+        fin_closed: ["done", "done", "done", "done"]
+      }[wfStep] || ["done", "curr", "pending", "pending"];
+      const nodeLabel = s => s === "done" ? "已完成 ✓" : (s === "curr" ? "当前卡点 ●" : "待流转 ○");
+      const findStageLog = roleCn => {
+        const hit = (state.workflow && state.workflow.logs || []).find(x => x.role === roleCn && (x.action.includes("提交") || x.action.includes("确认") || x.action.includes("核准") || x.action.includes("短结")));
+        return hit ? `${hit.time} · ${hit.action}` : "";
+      };
+      const bossRecentLogs = (state.workflow && state.workflow.logs || []).slice(0, 3).map(x =>
+        `<div style="font-size:12px;color:#475569;padding:3px 0;">[${escHtml(x.time)}] <strong>【${escHtml(x.role)}】</strong>${escHtml(x.action)}${x.detail ? " · " + escHtml(x.detail) : ""}</div>`
+      ).join("");
+
+      box.innerHTML = `
+        <div class="boss-kpi-grid">
+          <div class="kpi danger"><div class="k-lbl">在途拦截止损风险</div><div class="k-val" id="bRisk">¥0.00</div><div class="k-sub">本单未归档 + 台账未闭环（已去重）${settledStopAmt > 0 ? ` · 已落袋止损 ¥${settledStopAmt.toFixed(2)}` : ""}</div></div>
+          <div class="kpi brand"><div class="k-lbl">待闭环异常笔数</div><div class="k-val" id="bCnt">0</div><div class="k-sub">本单未归档 ${state.roundState.closedMode === "short_closed" ? 0 : unarchivedCurrentAnomalies.length} 项 · 台账待办 ${openLedger.length} 笔</div></div>
+          <div class="kpi ok"><div class="k-lbl">单据异常闭环率</div><div class="k-val" id="bRate">0%</div><div class="progress-track"><div class="progress-fill" style="width:${closeRate}%"></div></div></div>
+          <div class="kpi danger"><div class="k-lbl">高风险供应商家数</div><div class="k-val" id="bSup">0</div><div class="k-sub">按去重后异常金额与频次预警</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>本单四岗实时流转进度（第 ${state.roundState.roundNo || 1} 轮 · ${escHtml(meta.poNo || "未填单号")} · 实时同步各岗动作）</span>
+            <span style="font-size:12px;color:var(--muted);">${wfStep === "fin_closed" ? "本单已闭环" : "未执行环节自动留白待办"}</span>
+          </div>
+          <div class="boss-flow-strip">
+            <div class="bf-node ${wfNodes[0]}"><div class="bf-title">① 采购下单<span>${nodeLabel(wfNodes[0])}</span></div><div class="bf-meta">${escHtml(meta.supplier || "未填供应商")} · ${state.poRows.length} 项</div></div>
+            <div class="bf-node ${wfNodes[1]}"><div class="bf-title">② 仓库实点<span>${nodeLabel(wfNodes[1])}</span></div><div class="bf-meta">${escHtml(findStageLog("仓库") || (wfNodes[1] === "curr" ? "待仓库现场点数并提交" : "尚未流转到此岗"))}</div></div>
+            <div class="bf-node ${wfNodes[2]}"><div class="bf-title">③ 采购追责<span>${nodeLabel(wfNodes[2])}</span></div><div class="bf-meta">${escHtml(findStageLog("采购") || (wfNodes[2] === "curr" ? `待采购确认 ${sum.anomalyCount} 项异常` : (wfNodes[2] === "done" ? "无异常自动跳过" : "待仓库提交后激活")))}</div></div>
+            <div class="bf-node ${wfNodes[3]}"><div class="bf-title">④ 财务核销<span>${nodeLabel(wfNodes[3])}</span></div><div class="bf-meta">${escHtml(findStageLog("财务") || findStageLog("采购/财务") || (wfNodes[3] === "curr" ? "待财务核准挂账关单" : "待前序岗位确认后激活"))}</div></div>
+          </div>
+          ${bossRecentLogs ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;">${bossRecentLogs}</div>` : ""}
+        </div>
+        <div class="card">
+          <div class="card-title"><span>高风险供应商预警榜</span></div>
+          <div class="table-wrap">
+            <table class="main-table">
+              <thead><tr><th>供应商名称</th><th class="num">异常次数</th><th class="num">累计风险金额</th><th>典型问题标签</th><th>风险等级</th></tr></thead>
+              <tbody>${supRows}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>当前待跟进重点异常快览</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn" onclick="switchRole('procurement')">切至采购台督办</button>
+              <button type="button" class="btn btn-primary" onclick="switchRole('finance')">切至财务台复核</button>
+            </div>
+          </div>
+          ${topHtml}
+        </div>
+      `;
+
+      animateNumber($("bRisk"), totalRiskStop, "¥", 2);
+      animateNumber($("bCnt"), unarchivedCurrentAnomalies.length + openLedger.length, "", 0, " 项");
+      animateNumber($("bRate"), closeRate, "", 0, "%");
+      animateNumber($("bSup"), highRiskCnt, "", 0, " 家");
+    }
+
+    function updateNoticeTabLabels(role) {
+      const map = NOTICE_TAB_LABELS_BY_ROLE[role] || NOTICE_TAB_LABELS_BY_ROLE.all;
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        if (map[b.dataset.tab]) b.textContent = map[b.dataset.tab];
+      });
+      const secTitle = $("noticeSectionTitle");
+      if (secTitle) {
+        secTitle.textContent = role === "warehouse"
+          ? "② 仓库实点记录凭单（本岗留底 · 已自动隐藏全部价格与金额）"
+          : role === "procurement"
+            ? "② 采购记录留底与跨岗移交凭单（给供应商追责 / 下发仓库 / 移交财务）"
+            : role === "finance"
+              ? "② 财务审批留底与跨岗回执凭单（财务挂账单 / 通知采购 / 回执仓库）"
+              : "② 留痕凭单与跨岗移交记录（支持一键复制群发或导出本岗专用 Excel）";
+      }
+    }
+
+    function switchRole(role) {
+      state.activeRole = role;
+      state.step1Expanded = false;
+      document.body.className = "role-" + role;
+      $("roleHintBar").textContent = ROLE_HINTS[role] || ROLE_HINTS.all;
+      document.querySelectorAll("#roleBar .role-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.role === role);
+      });
+      if (role === "warehouse") {
+        // 仓库视角强制回到表格视图，防止粘贴文本框暴露单价列
+        if (state.poView === "text") switchDocView("po", "table");
+        if (state.dnView === "text") switchDocView("dn", "table");
+      }
+      if (role === "warehouse" || role === "procurement" || role === "finance") {
+        state.activeTab = role;
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.classList.toggle("active", b.dataset.tab === role);
+        });
+      }
+      updateNoticeTabLabels(role);
+      applyStep1Visibility();
+      applyWorkspacePane();
+      renderAll();
+      if (state.notices && state.notices[state.activeTab]) {
+        $("noticeBox").textContent = state.notices[state.activeTab];
+      }
+      positionRoleSlider();
+      triggerStageEnter();
+    }
+
+    document.querySelectorAll("#roleBar .role-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchRole(btn.dataset.role));
+    });
+    document.querySelectorAll("#workspaceTabs .ws-tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchWorkspacePane(btn.dataset.pane));
+    });
+    if ($("toggleAllPanesBtn")) {
+      $("toggleAllPanesBtn").onclick = () => {
+        state.showAllPanes = !state.showAllPanes;
+        applyWorkspacePane();
+      };
+    }
+    if ($("summaryBanner")) {
+      $("summaryBanner").addEventListener("click", e => {
+        const a = e.target && e.target.closest && e.target.closest("a[data-jump-pane]");
+        if (!a) return;
+        e.preventDefault();
+        switchWorkspacePane(a.dataset.jumpPane);
+      });
+    }
+    $("expandStep1Btn").onclick = () => {
+      state.step1Expanded = true;
+      applyStep1Visibility();
+      showToast("已展开单据录入与杂乱 Excel 拖放区");
+    };
+    if ($("collapseStep1Btn")) {
+      $("collapseStep1Btn").onclick = () => {
+        state.step1Expanded = false;
+        applyStep1Visibility();
+      };
+    }
+    window.addEventListener("resize", positionRoleSlider);
+
+    const _origRenderAll = renderAll;
+    renderAll = function () {
+      _origRenderAll();
+      if (state.activeRole === "warehouse") {
+        const banner = $("summaryBanner");
+        const sum = window.ReconcileEngine.summarize(state.lines);
+        if (banner) {
+          banner.innerHTML = sum.anomalyCount > 0
+            ? `<strong>现场放行状态：</strong>良品（${escHtml(sum.goodUnitText)}）可先办部分入库 ｜ 检出 <strong>${sum.anomalyCount}</strong> 项异常（${escHtml(sum.diffUnitText)}）请隔离暂存并请司机签字确认`
+            : `<strong>现场放行状态：</strong>本单账实一致（${escHtml(sum.goodUnitText)}），可正常全额入库放行`;
+        }
+      }
+      if (state.activeRole === "finance") renderFinanceFourPillars();
+      if (state.activeRole === "boss") renderBossDashboard();
+    };
+
+    // ===== v0.5/v0.6 四岗协同严格状态机 + 待办角标 + 协同行动条 + 审计时间线 + 版本化多标签同步 =====
+    const SYNC_CHANNEL_NAME = "auto_parts_reconcile_v06";
+    const SYNC_STORAGE_KEY = "auto_parts_reconcile_sync_v06";
+    const CLIENT_ID = "tab_" + Math.random().toString(36).slice(2, 8);
+    let syncChannel = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    } catch (_) {}
+
+    state.workflow = { step: "received", docKey: "", logs: [] };
+
+    function nowTimeShort() {
+      return new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    }
+
+    function addWorkflowLog(role, action, detail) {
+      state.workflow.logs.unshift({
+        time: nowTimeShort(),
+        role,
+        action,
+        detail: detail || ""
+      });
+      if (state.workflow.logs.length > 30) state.workflow.logs.length = 30;
+    }
+
+    function resetWorkflowForNewDoc(reason, preserveRounds) {
+      const m = getMeta();
+      state.manualDecisions = { confirmed: {}, rejected: {}, priceConfirmed: {}, priceDecisions: {}, overageDecisions: {}, concessions: {} };
+      state.reconcileStale = false;
+      state.pendingForeignSnapshot = null;
+      state.pendingConflictSnapshot = null;
+      if (!preserveRounds) {
+        state.roleActionMap = {};
+        state.roundState = createInitialRoundState(m.poNo || "", m.dnNo || "");
+      }
+      state.workflow = {
+        step: state.dnRows.length > 0 ? "received" : "ordered",
+        docKey: getDocKey(),
+        logs: preserveRounds && state.workflow && Array.isArray(state.workflow.logs) ? state.workflow.logs : []
+      };
+      addWorkflowLog("系统", reason || "加载单据", `第 ${state.roundState.roundNo} 轮 | 供应商 ${m.supplier || "未填"} | 采购单 ${m.poNo || "未填"} | 送货单 ${m.dnNo || "未填"}`);
+    }
+
+    // ===== v1.0 多轮尾货补发滚转 + 短结扣款关单 + 顺车退坏件核销 =====
+    function renderRoundContextBar() {
+      const bar = $("roundContextBar");
+      if (!bar) return;
+      const rs = state.roundState || createInitialRoundState("", "");
+      const hasHistory = rs.history && rs.history.length > 0;
+      const hasReturns = rs.pendingReturnBadItems && rs.pendingReturnBadItems.length > 0;
+      const isShortClosed = rs.closedMode === "short_closed";
+      const isAllFulfilled = rs.closedMode === "all_fulfilled";
+      if (!hasHistory && !hasReturns && !isShortClosed && !isAllFulfilled) {
+        bar.classList.remove("show");
+        bar.innerHTML = "";
+        return;
+      }
+      bar.classList.add("show");
+      const histPayable = (rs.history || []).reduce((a, h) => a + (Number(h.payableAmt) || 0), 0);
+      const isWh = state.activeRole === "warehouse";
+      const badgeCls = (isShortClosed || isAllFulfilled) ? "round-badge closed" : "round-badge";
+      const badgeTxt = isShortClosed
+        ? "已短结关单"
+        : (isAllFulfilled ? `第 ${rs.roundNo} 轮已补齐结案` : `第 ${rs.roundNo} 轮尾货补发核验`);
+      const descTxt = isShortClosed
+        ? `采购已确认不补发并短结关单（${escHtml(rs.shortCloseReason || "按实收结案")}）${isWh ? "" : ` · 锁定最终应付 ¥${(histPayable + window.ReconcileEngine.summarize(state.lines).payableAmt).toFixed(2)} · 止损落袋 ¥${(Number(rs.shortCloseSavedAmt) || 0).toFixed(2)}`}`
+        : `前 ${rs.history.length} 轮凭证已冻结留底，本轮自动扣除历史已入库良品，仅核验剩余尾货${isWh ? "（仓库仅点收本批新货，不碰金额）" : `（历史已挂账 ¥${histPayable.toFixed(2)}，本轮仅补记差额，绝不重复算账）`}`;
+
+      const simBtnHtml = (!isShortClosed && !isAllFulfilled && state.lines.some(l => !l.isUnordered && !l.isGift && l.receivedQty === 0))
+        ? `<button type="button" class="btn-xs btn-xs-ok" id="btnSimRoundArrival">一键填入模拟尾货补齐到货</button>`
+        : "";
+
+      const returnHtml = hasReturns
+        ? `<div class="return-bad-list">
+            <strong style="font-size:12px;color:#912018;">上轮暂存待顺车带回坏件/错发件：</strong>
+            ${rs.pendingReturnBadItems.map((it, idx) => `
+              <label class="return-bad-item ${it.handedOver ? "done" : ""}">
+                <input type="checkbox" data-return-bad="${idx}" ${it.handedOver ? "checked" : ""} />
+                <span>${escHtml(it.sku)} ${escHtml(it.name)} × ${it.qty}${escHtml(it.unit)}（${escHtml(it.reason)}）${it.handedOver ? " · 司机已签字带回" : " · 待交司机"}</span>
+              </label>
+            `).join("")}
+          </div>`
+        : "";
+
+      bar.innerHTML = `
+        <div class="round-ctx-head">
+          <div><span class="${badgeCls}">${badgeTxt}</span><span>${descTxt}</span></div>
+          <div>${simBtnHtml}</div>
+        </div>
+        ${returnHtml}
+      `;
+
+      const simBtn = $("btnSimRoundArrival");
+      if (simBtn) {
+        simBtn.onclick = () => {
+          state.dnRows = state.poRows.map((po, i) => ({
+            id: "dn_sim_" + rs.roundNo + "_" + i,
+            sku: po.sku,
+            name: po.name,
+            unit: po.unit,
+            receivedQty: Math.max(0, (Number(po.orderQty) || 0) - (Number(po.prevReceived) || 0)),
+            dnPrice: po.unitPrice,
+            hasDnPrice: true,
+            damagedQty: 0,
+            note: `第${rs.roundNo}轮供应商补发尾货送达`,
+            priceConflict: false
+          }));
+          renderDnTable();
+          syncDnTextFromRows();
+          addWorkflowLog("仓库", `录入第 ${rs.roundNo} 轮补发送货单`, `共 ${state.dnRows.length} 行尾货已点收`);
+          runReconcile({ force: true });
+          showToast(`已填入第 ${rs.roundNo} 轮补发尾货实收数据，可继续走复点→核销闭环`);
+        };
+      }
+      bar.querySelectorAll("input[data-return-bad]").forEach(chk => {
+        chk.onchange = () => {
+          const i = parseInt(chk.dataset.returnBad, 10);
+          const item = state.roundState.pendingReturnBadItems[i];
+          if (!item) return;
+          item.handedOver = chk.checked;
+          state.hasLocalDirty = true;
+          addWorkflowLog("仓库", item.handedOver ? "顺车交司机带回坏件签收" : "取消坏件带回签收", `${item.sku} × ${item.qty}${item.unit}（${item.reason}）`);
+          renderAll();
+          broadcastSnapshot(`仓库${item.handedOver ? "已签认顺车带回" : "撤销带回"}：${item.sku} × ${item.qty}${item.unit}`);
+        };
+      });
+    }
+
+    function closeLedgerByPo(poNo, targetStatus, closeMeta) {
+      if (!poNo) return 0;
+      const now = new Date().toLocaleString("zh-CN", { hour12: false });
+      const byRole = (closeMeta && closeMeta.closedBy) || "财务/采购";
+      const reason = (closeMeta && closeMeta.closeReason) || targetStatus;
+      let cnt = 0;
+      state.ledger.forEach(item => {
+        if (item.poNo === poNo && !String(item.status || "").startsWith("已闭环")) {
+          item.status = targetStatus;
+          item.closedAt = now;
+          item.closedBy = byRole;
+          item.closeReason = reason;
+          item.staleNotice = "";
+          if (!Array.isArray(item.history)) item.history = [];
+          item.history.push({ time: now, action: `正式闭环（${byRole}）`, detail: `${targetStatus} · 依据：${reason}` });
+          cnt++;
+        }
+      });
+      if (cnt > 0) {
+        saveLedger();
+        renderLedger();
+      }
+      return cnt;
+    }
+
+    function startNextRoundCarryover() {
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const perm = window._getRoleStepPermissions ? window._getRoleStepPermissions(sum) : { canStartNextRound: true, nextRoundLockReason: "" };
+      if (!perm.canStartNextRound) {
+        showToast(perm.nextRoundLockReason || "流程门禁：尚未完成本轮四岗闭环或当前角色无权开启下一轮补发");
+        return false;
+      }
+      const carry = window.ReconcileEngine.buildNextRoundCarryover(
+        state.poRows,
+        state.lines,
+        { roundNo: state.roundState.roundNo, dnNo: meta.dnNo },
+        state.roleActionMap
+      );
+      if (!carry.hasRemaining) {
+        showToast("当前采购单已无未交清尾货，无需开启下一轮补发");
+        return false;
+      }
+      // 1. 冻结保存当前轮正式凭证（绝不回头篡改已签认的历史轮次）
+      state.roundState.history.push({
+        roundNo: state.roundState.roundNo,
+        dnNo: meta.dnNo || `第${state.roundState.roundNo}轮`,
+        expectedUnitText: sum.expectedUnitText,
+        goodUnitText: sum.goodUnitText,
+        payableAmt: sum.payableAmt,
+        frozenAmt: sum.frozenAmt,
+        anomalyCount: sum.anomalyCount,
+        invoiceMode: state.roundState.invoiceMode || "unbilled",
+        closedAt: nowTimeShort()
+      });
+      // 2. 更新轮次状态与顺车待退坏件清单
+      state.roundState.roundNo = carry.nextRoundNo;
+      state.roundState.basePoNo = meta.poNo || state.roundState.basePoNo;
+      state.roundState.closedMode = "";
+      state.roundState.pendingReturnBadItems = carry.pendingReturnBadItems;
+
+      // 3. 写入滚转后的采购单（prevReceived 已累加、已收齐行已剔除）与新轮送货单
+      state.poRows = carry.nextPoRows;
+      state.dnRows = carry.nextDnTemplateRows;
+      $("metaDnNo").value = carry.nextDnNo;
+      state.roleActionMap = {};
+      renderPoTable();
+      renderDnTable();
+      syncPoTextFromRows();
+      syncDnTextFromRows();
+
+      resetWorkflowForNewDoc(`开启第 ${carry.nextRoundNo} 轮尾货补发（已冻结第 ${carry.nextRoundNo - 1} 轮凭证）`, true);
+      runReconcile({ force: true });
+      broadcastSnapshot(`已开启第 ${carry.nextRoundNo} 轮补发核验（送货单 ${carry.nextDnNo}），仅剩 ${carry.nextPoRows.length} 项尾货待收`);
+      showToast(`已冻结第 ${carry.nextRoundNo - 1} 轮凭证并开启第 ${carry.nextRoundNo} 轮尾货收货（单号 ${carry.nextDnNo}）`);
+      return true;
+    }
+
+    function shortCloseCurrentOrder(reason, invoiceMode) {
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const perm = window._getRoleStepPermissions ? window._getRoleStepPermissions(sum) : { canShortClose: true, shortCloseLockReason: "" };
+      if (!perm.canShortClose) {
+        showToast(perm.shortCloseLockReason || "权限/流程门禁：须先完成本轮四岗挂账闭环，并由采购或财务办理短结关单");
+        return false;
+      }
+      const histPayable = (state.roundState.history || []).reduce((a, h) => a + (Number(h.payableAmt) || 0), 0);
+      const finalPayable = Math.round((histPayable + sum.payableAmt) * 100) / 100;
+      const savedAmt = Math.round((Number(sum.frozenAmt) || 0) * 100) / 100;
+
+      state.roundState.closedMode = "short_closed";
+      state.roundState.shortCloseReason = reason || "原车已拒收/退回供应商";
+      state.roundState.invoiceMode = invoiceMode || "unbilled";
+      state.roundState.shortCloseSavedAmt = savedAmt;
+      state.roundState.shortClosedAt = nowTimeShort();
+      state.workflow.step = "fin_closed";
+
+      const invText = state.roundState.invoiceMode === "billed_red"
+        ? "发票已随车到：退票重开 / 红字折让下期抵扣"
+        : "尚未开票：直接按最终核定实收开票";
+      const closedCnt = closeLedgerByPo(meta.poNo || "未填", "已闭环（短结扣款）", {
+        closedBy: state.activeRole === "procurement" ? "采购" : "财务",
+        closeReason: `${state.roundState.shortCloseReason} / ${invText}`
+      });
+      addWorkflowLog(
+        "采购/财务",
+        "不补发 · 短结关单锁账",
+        `实物处理：${state.roundState.shortCloseReason} ｜ 票款口径：${invText} ｜ 最终累计应付 ¥${finalPayable.toFixed(2)} ｜ 落袋止损 ¥${savedAmt.toFixed(2)}${closedCnt > 0 ? ` ｜ 同步闭环台账 ${closedCnt} 笔` : ""}`
+      );
+      renderAll();
+      broadcastSnapshot(`本单已短结关单：锁定最终应付 ¥${finalPayable.toFixed(2)}，落袋止损 ¥${savedAmt.toFixed(2)}`);
+      showToast(`已完成短结关单！锁定最终应付 ¥${finalPayable.toFixed(2)}，止损落袋 ¥${savedAmt.toFixed(2)}`);
+      return true;
+    }
+
+    // 元数据（供应商/采购单号/送货单号）发生变更时自动重置工作流并打脏标记，防止新单继承旧单“已闭环”状态
+    ["metaSupplier", "metaPoNo", "metaDnNo"].forEach(id => {
+      $(id).addEventListener("input", () => {
+        state.hasLocalDirty = true;
+      });
+      $(id).addEventListener("change", () => {
+        state.hasLocalDirty = true;
+        const nextKey = getDocKey();
+        if (state.workflow.docKey && nextKey !== state.workflow.docKey) {
+          resetWorkflowForNewDoc("单据抬头变更，重置协同状态");
+          renderAll();
+          showToast("单据抬头已变更，协同流转状态已自动重置");
+        }
+      });
+    });
+
+    function canTransitionWorkflow(targetStep, sum) {
+      const curr = state.workflow.step;
+      if (targetStep === "wh_submitted") {
+        if (state.poRows.length === 0 || state.dnRows.length === 0) {
+          return { ok: false, reason: "采购单与送货单均需有数据后，仓库才能提交复点" };
+        }
+        return { ok: true };
+      }
+      if (targetStep === "pur_confirmed") {
+        if (curr !== "wh_submitted") {
+          return { ok: false, reason: curr === "pur_confirmed" || curr === "fin_closed" ? "采购追责方案已确认，无需重复提交" : "流程拦截：需仓库先提交复点结果后，采购才可确认追责方案" };
+        }
+        return { ok: true };
+      }
+      if (targetStep === "fin_closed") {
+        if (curr === "fin_closed") {
+          return { ok: false, reason: "本单已完成财务核销闭环" };
+        }
+        if (sum.anomalyCount > 0 && curr !== "pur_confirmed") {
+          return { ok: false, reason: "流程拦截：本单存在异常，须经仓库复点且采购确认追责方案后，财务才可关单" };
+        }
+        if (sum.anomalyCount === 0 && curr !== "wh_submitted" && curr !== "pur_confirmed") {
+          return { ok: false, reason: "流程拦截：需仓库先提交复点结果后，财务才可核准挂账关单" };
+        }
+        return { ok: true };
+      }
+      return { ok: true };
+    }
+
+    function broadcastSnapshot(eventTitle) {
+      const ts = Date.now();
+      const meta = getMeta();
+      const curDocKey = getDocKey();
+      const curBasePo = (state.roundState && state.roundState.basePoNo) || meta.poNo || "";
+      const prevDocVer = Number(state.docVersionMap[curDocKey]) || 0;
+      state.syncVersion = Math.max(state.syncVersion, state.lastAppliedVersion, prevDocVer) + 1;
+      state.lastAppliedVersion = state.syncVersion;
+      state.lastAppliedTs = ts;
+      state.docVersionMap[curDocKey] = state.syncVersion;
+      state.hasLocalDirty = false;
+      const payload = {
+        sender: CLIENT_ID,
+        version: state.syncVersion,
+        ts,
+        docKey: curDocKey,
+        poNo: meta.poNo || "",
+        basePoNo: curBasePo,
+        eventTitle: eventTitle || "",
+        meta,
+        poRows: state.poRows,
+        dnRows: state.dnRows,
+        lines: state.lines,
+        workflow: state.workflow,
+        manualDecisions: state.manualDecisions,
+        roleActionMap: state.roleActionMap,
+        roundState: state.roundState,
+        ledger: state.ledger
+      };
+      try { if (syncChannel) syncChannel.postMessage(payload); } catch (_) {}
+      try { localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(payload)); } catch (_) {}
+    }
+
+    function applyIncomingSnapshot(payload, opts) {
+      if (!payload) return false;
+      const incomingVer = Number(payload.version) || 0;
+      const incomingTs = Number(payload.ts) || 0;
+      const incomingDocKey = payload.docKey || (payload.meta ? `${payload.meta.poNo || ""}|${payload.meta.dnNo || ""}|${payload.meta.supplier || ""}` : "");
+      state.lastAppliedVersion = incomingVer;
+      state.lastAppliedTs = incomingTs;
+      state.syncVersion = Math.max(state.syncVersion, incomingVer);
+      if (incomingDocKey) state.docVersionMap[incomingDocKey] = Math.max(Number(state.docVersionMap[incomingDocKey]) || 0, incomingVer);
+      state.hasLocalDirty = false;
+      state.reconcileStale = false;
+      state.pendingForeignSnapshot = null;
+      state.pendingConflictSnapshot = null;
+
+      if (payload.meta) {
+        $("metaSupplier").value = payload.meta.supplier || "";
+        $("metaPoNo").value = payload.meta.poNo || "";
+        $("metaDnNo").value = payload.meta.dnNo || "";
+      }
+      if (Array.isArray(payload.poRows)) state.poRows = payload.poRows;
+      if (Array.isArray(payload.dnRows)) state.dnRows = payload.dnRows;
+      if (Array.isArray(payload.lines)) state.lines = payload.lines;
+      if (payload.workflow) state.workflow = payload.workflow;
+      if (payload.manualDecisions) {
+        state.manualDecisions = Object.assign(
+          { confirmed: {}, rejected: {}, priceConfirmed: {}, priceDecisions: {}, overageDecisions: {}, concessions: {} },
+          payload.manualDecisions
+        );
+      }
+      if (payload.roleActionMap) state.roleActionMap = payload.roleActionMap;
+      if (payload.roundState) state.roundState = payload.roundState;
+      if (Array.isArray(payload.ledger)) {
+        state.ledger = payload.ledger;
+        saveLedger();
+      }
+      renderPoTable();
+      renderDnTable();
+      syncPoTextFromRows();
+      syncDnTextFromRows();
+      renderLedger();
+      renderAll();
+
+      if (opts && opts.fromConflictAccept) {
+        showToast(`已采用远端较新版本 (v${incomingVer})`);
+      } else if (opts && opts.fromForeignSwitch) {
+        showToast(`已切换至单据 ${payload.meta && payload.meta.poNo ? payload.meta.poNo : incomingDocKey}`);
+      } else if (payload.eventTitle && (state.activeRole === "boss" || state.activeRole === "finance" || state.activeRole === "procurement")) {
+        const bar = $("liveAlertBar");
+        $("liveAlertText").textContent = `[实时联调 v${incomingVer}] ${payload.eventTitle}`;
+        bar.classList.add("show");
+        showToast(`[实时联调] ${payload.eventTitle}`);
+      }
+      return true;
+    }
+
+    function handleIncomingSnapshot(payload, opts) {
+      if (!payload || payload.sender === CLIENT_ID) return false;
+      const force = Boolean(opts && opts.force);
+      const localMeta = getMeta();
+      const localDocKey = getDocKey();
+      const localBasePo = (state.roundState && state.roundState.basePoNo) || localMeta.poNo || "";
+      const incomingPo = (payload.meta && payload.meta.poNo) || payload.poNo || "";
+      const incomingBasePo = payload.basePoNo || (payload.roundState && payload.roundState.basePoNo) || incomingPo;
+      const incomingDocKey = payload.docKey || (payload.meta ? `${payload.meta.poNo || ""}|${payload.meta.dnNo || ""}|${payload.meta.supplier || ""}` : "");
+
+      // 1. 跨单据隔离校验：同一浏览器打开不同采购单的标签页，绝不自动互相覆盖
+      const isSameDoc =
+        (!localDocKey || !incomingDocKey) ||
+        incomingDocKey === localDocKey ||
+        (localBasePo && incomingBasePo && localBasePo === incomingBasePo);
+      if (!force && !isSameDoc) {
+        state.pendingForeignSnapshot = payload;
+        const bar = $("liveAlertBar");
+        if (bar) {
+          $("liveAlertText").innerHTML = `[跨单据隔离拦截] 另一标签页更新了其他采购单（${escHtml(incomingPo || incomingDocKey)}），已阻止覆盖当前单据（${escHtml(localMeta.poNo || localDocKey)}） <button type="button" class="btn-xs btn-xs-ok" id="btnSwitchForeignSnap" style="margin-left:8px;">切换到该单据查看</button>`;
+          bar.classList.add("show");
+          if ($("btnSwitchForeignSnap")) {
+            $("btnSwitchForeignSnap").onclick = () => {
+              if (state.pendingForeignSnapshot) {
+                applyIncomingSnapshot(state.pendingForeignSnapshot, { fromForeignSwitch: true });
+                bar.classList.remove("show");
+              }
+            };
+          }
+        }
+        showToast(`已拦截不同采购单（${incomingPo || "其他单据"}）的跨标签快照覆盖`);
+        return false;
+      }
+
+      const incomingVer = Number(payload.version) || 0;
+      const incomingTs = Number(payload.ts) || 0;
+      // 2. 防旧快照覆盖新修改
+      if (!force && (incomingVer < state.lastAppliedVersion || (incomingVer === state.lastAppliedVersion && incomingTs <= state.lastAppliedTs))) {
+        return false;
+      }
+
+      // 3. 本地存在未提交脏修改时，暂停自动覆盖并给出显式冲突提醒，由人工确认是否采用远端版本
+      if (!force && state.hasLocalDirty) {
+        state.pendingConflictSnapshot = payload;
+        const bar = $("liveAlertBar");
+        if (bar) {
+          $("liveAlertText").innerHTML = `[并发冲突提醒] 另一标签页推送了较新版本(v${incomingVer})，因本页存在未提交的本地修改，已暂停自动覆盖 <button type="button" class="btn-xs btn-xs-ok" id="btnAcceptRemoteSnap" style="margin-left:8px;">采用远端最新</button>`;
+          bar.classList.add("show");
+          if ($("btnAcceptRemoteSnap")) {
+            $("btnAcceptRemoteSnap").onclick = () => {
+              if (state.pendingConflictSnapshot) {
+                applyIncomingSnapshot(state.pendingConflictSnapshot, { fromConflictAccept: true });
+                bar.classList.remove("show");
+              }
+            };
+          }
+        }
+        showToast("检测到并发冲突：本页有未提交修改，已阻止静默覆盖并提醒人工复核");
+        return false;
+      }
+
+      return applyIncomingSnapshot(payload, opts);
+    }
+
+    if (syncChannel) {
+      syncChannel.onmessage = e => handleIncomingSnapshot(e.data);
+    }
+    window.addEventListener("storage", e => {
+      if (e.key === SYNC_STORAGE_KEY && e.newValue) {
+        try { handleIncomingSnapshot(JSON.parse(e.newValue)); } catch (_) {}
+      }
+    });
+
+    function renderRoleBadges() {
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const step = state.workflow.step;
+      const setBadge = (id, text, show) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text;
+        el.style.display = show ? "inline-block" : "none";
+      };
+      // 严格按接力棒流转顺序点亮角标：仓库未交前采购/财务不亮；有异常且采购未确认前财务绝不亮「待核」
+      const whPending = state.dnRows.length === 0 || step === "ordered" || step === "received";
+      const purPending = step === "wh_submitted" && sum.anomalyCount > 0;
+      const finPending = (sum.anomalyCount > 0 ? step === "pur_confirmed" : step === "wh_submitted") && (sum.frozenAmt > 0 || sum.payableAmt > 0);
+      const bossStuck = step === "fin_closed" ? "" : (whPending ? "卡:仓" : (purPending ? "卡:采" : (finPending ? "卡:财" : "")));
+      setBadge("badge-warehouse", "待点货", whPending);
+      setBadge("badge-procurement", String(sum.anomalyCount), purPending);
+      setBadge("badge-finance", "待核", finPending);
+      setBadge("badge-boss", bossStuck || "预警", Boolean(bossStuck) && (sum.anomalyCount > 0 || sum.frozenAmt > 0));
+    }
+
+    function renderCollabBar() {
+      const bar = $("collabActionBar");
+      if (!bar) return;
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const step = state.workflow.step;
+      const st = {
+        ordered: ["curr", "pending", "pending", "pending"],
+        received: ["done", "curr", "pending", "pending"],
+        wh_submitted: ["done", "done", "curr", "pending"],
+        pur_confirmed: ["done", "done", "done", "curr"],
+        fin_closed: ["done", "done", "done", "done"]
+      }[step] || ["done", "curr", "pending", "pending"];
+
+      const whCheck = canTransitionWorkflow("wh_submitted", sum);
+      const purCheck = canTransitionWorkflow("pur_confirmed", sum);
+      const finCheck = canTransitionWorkflow("fin_closed", sum);
+
+      let nextHint = "请仓库核对实收与破损后提交复点";
+      let actionBtn = "";
+      if (state.activeRole === "warehouse" || state.activeRole === "all") {
+        nextHint = step === "wh_submitted" || step === "pur_confirmed" || step === "fin_closed"
+          ? "仓库已提交复点结果，等待采购/财务后续闭环"
+          : "现场点清实收与破损数后，一键推送采购与财务";
+        actionBtn = `<button type="button" class="btn btn-primary" id="btnWhSubmit" ${whCheck.ok ? "" : `disabled title="${escHtml(whCheck.reason)}"`}>提交仓库复点结果 → 推送采购与财务</button>`;
+      } else if (state.activeRole === "procurement") {
+        nextHint = step === "pur_confirmed" || step === "fin_closed"
+          ? "采购追责方案已确认并同步财务"
+          : (purCheck.ok ? `当前检出 ${sum.anomalyCount} 项异常，请确认补发/扣款方案后同步财务` : purCheck.reason);
+        actionBtn = `<button type="button" class="btn btn-primary" id="btnPurConfirm" ${purCheck.ok ? "" : `disabled title="${escHtml(purCheck.reason)}"`}>确认追责/补发方案 → 同步财务</button>`;
+      } else if (state.activeRole === "finance") {
+        nextHint = step === "fin_closed"
+          ? "财务已核准挂账并锁死暂扣差额，本单闭环完成"
+          : (finCheck.ok ? `核定可挂账 ¥${sum.payableAmt.toFixed(2)}，建议暂扣 ¥${sum.frozenAmt.toFixed(2)}` : finCheck.reason);
+        actionBtn = `<button type="button" class="btn btn-primary" id="btnFinClose" ${finCheck.ok ? "" : `disabled title="${escHtml(finCheck.reason)}"`}>核准良品挂账并锁死暂扣差额</button>`;
+      } else if (state.activeRole === "boss") {
+        nextHint = step === "fin_closed" ? "本单已完成四岗闭环" : `当前卡点：${sum.anomalyCount} 项异常待跟进，暂扣风险 ¥${sum.frozenAmt.toFixed(2)}`;
+        actionBtn = `<button type="button" class="btn btn-primary" id="btnBossCopy">复制高管督办摘要</button>`;
+      }
+
+      bar.innerHTML = `
+        <div>
+          <div class="collab-steps">
+            <span class="collab-step ${st[0]}">① 采购下单${st[0] === "done" ? " ✓" : ""}</span> →
+            <span class="collab-step ${st[1]}">② 仓库复点${st[1] === "done" ? " ✓" : (st[1] === "curr" ? "（待提交）" : "")}</span> →
+            <span class="collab-step ${st[2]}">③ 采购追责${st[2] === "done" ? " ✓" : ""}</span> →
+            <span class="collab-step ${st[3]}">④ 财务核销${st[3] === "done" ? " ✓" : ""}</span>
+          </div>
+          <div class="collab-next">${escHtml(nextHint)}</div>
+        </div>
+        <div class="collab-actions">
+          ${actionBtn}
+          ${step === "fin_closed" && !(state.roundState && (state.roundState.closedMode === "short_closed" || state.roundState.closedMode === "all_fulfilled")) && state.activeRole !== "boss" ? `<button type="button" class="btn-ghost" id="btnRevokeFinClose">撤销本轮关单并重新审批</button>` : ""}
+          ${state.activeRole === "boss" ? "" : `<button type="button" class="btn-ghost" id="btnWorkflowReset">重置流转</button>`}
+        </div>
+      `;
+
+      if ($("btnWhSubmit")) {
+        $("btnWhSubmit").onclick = () => {
+          // 防呆：若仓库在单据录入表修改过数据但未点“立即核对”，提交前强制执行一次最新核对再作为凭证提交
+          let autoRefreshed = false;
+          if (state.reconcileStale) {
+            runReconcile({ force: true });
+            autoRefreshed = true;
+          }
+          const s = window.ReconcileEngine.summarize(state.lines);
+          const chk = canTransitionWorkflow("wh_submitted", s);
+          if (!chk.ok) { showToast(chk.reason); return; }
+          state.workflow.step = "wh_submitted";
+          state.workflow.docKey = getDocKey();
+          const msg = `仓库刚提交复点：检出 ${s.anomalyCount} 项异常，建议暂扣 ¥${s.frozenAmt.toFixed(2)}`;
+          addWorkflowLog("仓库", "提交复点结果", `良品 ${s.goodUnitText}，异常 ${s.anomalyCount} 项${autoRefreshed ? "（提交前已自动重算刷新最新单据）" : ""}`);
+          renderAll();
+          broadcastSnapshot(msg);
+          showToast(autoRefreshed ? "已自动重算最新单据并提交复点结果" : "已提交复点并广播至采购/财务/老板视角");
+        };
+      }
+      if ($("btnPurConfirm")) {
+        $("btnPurConfirm").onclick = () => {
+          const s = window.ReconcileEngine.summarize(state.lines);
+          const chk = canTransitionWorkflow("pur_confirmed", s);
+          if (!chk.ok) { showToast(chk.reason); return; }
+          state.workflow.step = "pur_confirmed";
+          const msg = `采购已确认追责方案（${s.anomalyCount} 项异常），待财务锁账`;
+          addWorkflowLog("采购", "确认追责/补发方案", `异常 ${s.anomalyCount} 项，已同步财务`);
+          renderAll();
+          broadcastSnapshot(msg);
+          showToast("已确认追责方案并同步财务");
+        };
+      }
+      if ($("btnFinClose")) {
+        $("btnFinClose").onclick = () => {
+          const s = window.ReconcileEngine.summarize(state.lines);
+          const chk = canTransitionWorkflow("fin_closed", s);
+          if (!chk.ok) { showToast(chk.reason); return; }
+          state.workflow.step = "fin_closed";
+          const metaNow = getMeta();
+          let autoClosedMsg = "";
+          if (state.roundState.roundNo > 1 && s.anomalyCount === 0) {
+            state.roundState.closedMode = "all_fulfilled";
+            const cnt = closeLedgerByPo(metaNow.poNo || "未填", "已闭环（补发结清）", {
+              closedBy: "财务",
+              closeReason: `第 ${state.roundState.roundNo} 轮补发全额结清`
+            });
+            if (cnt > 0) autoClosedMsg = `，并自动结清台账 ${cnt} 笔`;
+          }
+          const msg = `财务已核准第 ${state.roundState.roundNo} 轮挂账 ¥${s.payableAmt.toFixed(2)} 并锁死暂扣 ¥${s.frozenAmt.toFixed(2)}${autoClosedMsg}`;
+          addWorkflowLog("财务", `核准第 ${state.roundState.roundNo} 轮挂账关单`, `本轮可挂账 ¥${s.payableAmt.toFixed(2)}，暂扣 ¥${s.frozenAmt.toFixed(2)}${autoClosedMsg}`);
+          renderAll();
+          broadcastSnapshot(msg);
+          showToast(state.roundState.closedMode === "all_fulfilled" ? "第 " + state.roundState.roundNo + " 轮尾货已全额补齐结案！" : "已完成财务核销闭环");
+        };
+      }
+      if ($("btnBossCopy")) {
+        $("btnBossCopy").onclick = async () => {
+          const s = window.ReconcileEngine.summarize(state.lines);
+          const meta = getMeta();
+          const txt = `【老板督办摘要】${meta.supplier || "未填"} | 采购单 ${meta.poNo || "未填"} | 检出 ${s.anomalyCount} 项异常 | 建议暂扣 ¥${s.frozenAmt.toFixed(2)} | 当前状态：${state.workflow.step}`;
+          try { await navigator.clipboard.writeText(txt); showToast("已复制高管督办摘要"); } catch { showToast("复制失败，请手动复制"); }
+        };
+      }
+      if ($("btnRevokeFinClose")) {
+        $("btnRevokeFinClose").onclick = () => {
+          if (state.activeRole === "boss") { showToast("权限拦截：老板只读视角不可撤销关单"); return; }
+          if (state.workflow.step !== "fin_closed") return;
+          if (state.roundState && (state.roundState.closedMode === "short_closed" || state.roundState.closedMode === "all_fulfilled")) {
+            showToast("流程门禁：本采购单已终结结案，不可撤销本轮关单");
+            return;
+          }
+          const roleCn = state.activeRole === "finance" ? "财务" : (state.activeRole === "procurement" ? "采购" : (state.activeRole === "warehouse" ? "仓库" : "经办"));
+          state.workflow.step = "received";
+          addWorkflowLog(roleCn, "撤销本轮关单并重新审批", `第 ${state.roundState.roundNo} 轮关单已撤销，恢复至待仓库复点状态以允许更正`);
+          renderAll();
+          broadcastSnapshot(`第 ${state.roundState.roundNo} 轮财务关单已被撤销，退回重新审批`);
+          showToast("已撤销本轮财务关单并写入审计日志，现已重新开放单据更正与审批");
+        };
+      }
+      if ($("btnWorkflowReset")) {
+        $("btnWorkflowReset").onclick = () => {
+          resetWorkflowForNewDoc("重置本单流转与处置状态", false);
+          runReconcile({ force: true });
+          renderLedger();
+          broadcastSnapshot("");
+          showToast("已重置本单流转状态与处置记录，恢复至第 1 轮待仓库复点");
+        };
+      }
+    }
+
+    function renderMasterFlowSheet() {
+      const box = $("masterFlowSheet");
+      if (!box) return;
+      const meta = getMeta();
+      const sum = window.ReconcileEngine.summarize(state.lines);
+      const isWh = state.activeRole === "warehouse";
+      const step = state.workflow.step || "received";
+      const stepTextMap = {
+        ordered: "已下单待到货",
+        received: "待仓库复点提交",
+        wh_submitted: "仓库已复点 → 待采购追责确认",
+        pur_confirmed: "采购已确认 → 待财务核销关单",
+        fin_closed: "四岗闭环完成（已锁账留底）"
+      };
+      const findRoleTime = roleCn => {
+        const hit = state.workflow.logs.find(x => x.role === roleCn && (x.action.includes("提交") || x.action.includes("确认") || x.action.includes("核准")));
+        return hit ? hit.time : "待办理";
+      };
+      const whDone = ["wh_submitted", "pur_confirmed", "fin_closed"].includes(step);
+      const purDone = ["pur_confirmed", "fin_closed"].includes(step);
+      const finDone = step === "fin_closed";
+      const getVisibleRoleActions = l => {
+        const ra = l.roleActions || { warehouse: l.action || "按实收良品入库", procurement: "待采购确认", finance: "待财务复核" };
+        const traceKey = `${l.sku || ""}||${l.poName || ""}||${l.dnName || ""}`;
+        const saved = state.roleActionMap[traceKey] || {};
+        return {
+          warehouse: whDone ? ra.warehouse : (saved.warehouse ? `${saved.warehouse}（暂存未提）` : "待仓库点收提交"),
+          procurement: purDone ? ra.procurement : (whDone ? (saved.procurement ? `${saved.procurement}（待提交）` : (sum.anomalyCount > 0 ? "待采购确认" : "无异常免审")) : "—（待仓库提交）"),
+          finance: finDone ? ra.finance : ((purDone || (whDone && sum.anomalyCount === 0)) ? (saved.finance ? `${saved.finance}（待关单）` : "待财务核销") : "—（待采购确认）"),
+          whPending: !whDone,
+          purPending: !purDone && !(whDone && sum.anomalyCount === 0),
+          finPending: !finDone
+        };
+      };
+
+      const printBtn = $("printMasterFlowBtn");
+      const exportMasterBtn = $("exportMasterFlowXlsxBtn");
+      if (printBtn) {
+        printBtn.textContent = finDone ? "打印 / 存为正式 PDF 总流程单（已闭环）" : "打印过程留痕草稿（未闭环）";
+      }
+      if (exportMasterBtn) {
+        exportMasterBtn.textContent = finDone ? "导出正式全流程总表 (.xlsx)" : "导出过程草稿总表 (.xlsx)";
+      }
+
+      const rowsHtml = state.lines.map(l => {
+        const vis = getVisibleRoleActions(l);
+        return `
+          <tr>
+            <td><strong>${escHtml(l.sku)}</strong></td>
+            <td>${escHtml(l.poName !== "（采购单无此项）" ? l.poName : l.dnName)}</td>
+            <td class="num">${l.expectedNow} / ${l.receivedQty}${l.damagedQty > 0 ? `（坏${l.damagedQty}）` : ""}</td>
+            <td><span class="trace-pill ${vis.whPending ? "pending" : ""}">${escHtml(vis.warehouse)}</span></td>
+            <td><span class="trace-pill ${vis.purPending ? "pending" : ""}">${escHtml(vis.procurement)}</span></td>
+            <td><span class="trace-pill ${vis.finPending ? "pending" : ""}">${escHtml(vis.finance)}</span></td>
+            <td class="num col-amt">¥${l.actualGoodAmt.toFixed(2)}</td>
+            <td class="num col-amt" style="color:${l.riskAmt > 0 ? "#b42318" : "#067647"};font-weight:600;">¥${l.riskAmt.toFixed(2)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const rs = state.roundState || createInitialRoundState(meta.poNo, meta.dnNo);
+      const hist = rs.history || [];
+      const histPayable = hist.reduce((a, h) => a + (Number(h.payableAmt) || 0), 0);
+      const cumulativePayable = Math.round((histPayable + sum.payableAmt) * 100) / 100;
+      const carryPreview = window.ReconcileEngine.buildNextRoundCarryover(state.poRows, state.lines, { roundNo: rs.roundNo, dnNo: meta.dnNo }, state.roleActionMap);
+      const invTextMap = {
+        unbilled: "尚未开票：按最终核定实收金额开票",
+        billed_red: "发票已随车到：退票重开 / 红字折让下期抵扣"
+      };
+
+      const roundHistoryHtml = hist.length > 0
+        ? `
+          <div class="round-history-wrap">
+            <div class="master-sub-title" style="margin-top:10px;">多轮履约凭证累计总账（每轮凭证独立冻结，绝不回头篡改、绝不重复算账）</div>
+            <div class="table-wrap">
+              <table class="main-table">
+                <thead>
+                  <tr>
+                    <th>轮次</th>
+                    <th>送货单号</th>
+                    <th>本轮应到</th>
+                    <th>本轮良品入库</th>
+                    <th class="num col-amt">本轮独立挂账应付</th>
+                    <th class="num col-amt">本轮暂扣/风险</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${hist.map(h => `
+                    <tr>
+                      <td><strong>第 ${h.roundNo} 轮</strong></td>
+                      <td>${escHtml(h.dnNo)}</td>
+                      <td>${escHtml(h.expectedUnitText)}</td>
+                      <td>${escHtml(h.goodUnitText)}</td>
+                      <td class="num col-amt">¥${Number(h.payableAmt).toFixed(2)}</td>
+                      <td class="num col-amt">¥${Number(h.frozenAmt).toFixed(2)}</td>
+                      <td><span class="tag tag-ok">已冻结留底 (${escHtml(h.closedAt)})</span></td>
+                    </tr>
+                  `).join("")}
+                  <tr>
+                    <td><strong>第 ${rs.roundNo} 轮（本轮）</strong></td>
+                    <td>${escHtml(meta.dnNo || "未填")}</td>
+                    <td>${escHtml(sum.expectedUnitText)}</td>
+                    <td>${escHtml(sum.goodUnitText)}</td>
+                    <td class="num col-amt"><strong>¥${sum.payableAmt.toFixed(2)}</strong></td>
+                    <td class="num col-amt">¥${sum.frozenAmt.toFixed(2)}</td>
+                    <td><span class="tag ${rs.closedMode ? "tag-ok" : "tag-warn"}">${rs.closedMode === "short_closed" ? "短结关单" : (rs.closedMode === "all_fulfilled" ? "补发结清" : "当前进行中")}</span></td>
+                  </tr>
+                  <tr style="background:#f8fafc;font-weight:700;">
+                    <td colspan="4">跨轮累计核定应付总计（共 ${hist.length + 1} 轮独立入库凭证）</td>
+                    <td class="num col-amt" style="color:var(--ok);">¥${cumulativePayable.toFixed(2)}</td>
+                    <td class="num col-amt">${rs.closedMode === "short_closed" ? `已落袋止损 ¥${(Number(rs.shortCloseSavedAmt) || 0).toFixed(2)}` : `当前暂扣 ¥${sum.frozenAmt.toFixed(2)}`}</td>
+                    <td>${rs.closedMode === "short_closed" ? "已短结关闭" : (rs.closedMode === "all_fulfilled" ? "全额履约完结" : "可继续滚转或短结")}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `
+        : "";
+
+      const shortCloseBannerHtml = rs.closedMode === "short_closed"
+        ? `
+          <div class="short-close-banner">
+            <strong>【短结扣款确认单已生效】</strong> 采购已确认不再补发，原采购单剩余欠数强制关闭（${escHtml(rs.shortClosedAt)}）。<br/>
+            实物处置：<strong>${escHtml(rs.shortCloseReason)}</strong> ｜ 财务票款口径：<strong>${escHtml(invTextMap[rs.invoiceMode] || invTextMap.unbilled)}</strong>
+            <span class="short-close-amt"> ｜ 最终锁定累计应付：<strong>¥${cumulativePayable.toFixed(2)}</strong> ｜ 落袋止损金额：<strong>¥${(Number(rs.shortCloseSavedAmt) || 0).toFixed(2)}</strong></span>
+          </div>
+        `
+        : "";
+
+      const permMaster = window._getRoleStepPermissions ? window._getRoleStepPermissions(sum) : { canSeeDecisionPanel: true, canStartNextRound: true, canShortClose: true, nextRoundLockReason: "", shortCloseLockReason: "", isRoundClosed: true };
+      const decisionPanelHtml = (!rs.closedMode && permMaster.canSeeDecisionPanel && (carryPreview.hasRemaining || sum.anomalyCount > 0))
+        ? `
+          <div class="round-decision-panel">
+            <div class="ms-head" style="margin-bottom:2px;">
+              <span>后续轮次与结案闭环决策（针对未交清尾货或破损/错发差异）</span>
+              <span>当前：第 ${rs.roundNo} 轮 · ${permMaster.isRoundClosed ? "本轮已闭环，已解锁" : "🔒 须先完成本轮四岗挂账闭环才解锁"}</span>
+            </div>
+            ${permMaster.isRoundClosed ? "" : `<div style="font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:6px 10px;margin:6px 0 8px;">流程门禁：请按顺序走完 ① 仓库提交复点 → ② 采购确认方案 → ③ 财务核准本轮挂账关单 后，下方「补发滚转」与「短结关单」按钮才会解锁（绝不允许跨流程提前结案）。</div>`}
+            <div class="rdp-grid">
+              <div class="rdp-card">
+                <h5>分支 A · 供应商补发尾货（滚转开启第 ${rs.roundNo + 1} 轮）</h5>
+                <p>冻结保存第 ${rs.roundNo} 轮凭证，自动将本轮良品累加至「历史已入库」，剔除已齐行、仅保留剩余 ${carryPreview.nextPoRows.length} 项尾货等待下张送货单${carryPreview.pendingReturnBadItems.length > 0 ? `，并生成 ${carryPreview.pendingReturnBadItems.length} 项「顺车交司机带回坏件」签收清单` : ""}。财务下轮只补记新增差额，绝不重算本轮货款。</p>
+                <button type="button" class="btn btn-primary" id="btnStartNextRound" ${carryPreview.hasRemaining && permMaster.canStartNextRound ? "" : `disabled title="${escHtml(permMaster.nextRoundLockReason || "暂无未交清尾货")}"`}>冻结本轮并开启第 ${rs.roundNo + 1} 轮补发收货</button>
+                ${permMaster.canStartNextRound ? "" : `<div class="trace-sub" style="color:#b45309;margin-top:4px;">🔒 ${escHtml(permMaster.nextRoundLockReason)}</div>`}
+              </div>
+              <div class="rdp-card">
+                <h5>分支 B · 不再补发 · 按实收短结关单</h5>
+                <p>不走二次补发，强制关闭原采购单剩余欠数，锁定最终应付并把本轮暂扣风险转为「已落袋止损金额」，同时同步闭环异常追踪台账。</p>
+                <div class="rdp-form">
+                  <select id="shortCloseReasonSel" aria-label="坏货或错发件实物处置方式" ${permMaster.canShortClose ? "" : "disabled"}>
+                    <option value="当场原车已拒收带走（不占库）">实物：当场原车已拒收带走（不占库）</option>
+                    <option value="安排快递/物流退回供应商">实物：安排快递/物流退回供应商</option>
+                    <option value="低值坏件就地报废免退回">实物：低值坏件就地报废免退回</option>
+                  </select>
+                  <select id="shortCloseInvoiceSel" class="col-fin-only" aria-label="财务票款结算口径" ${permMaster.canShortClose ? "" : "disabled"}>
+                    <option value="unbilled" ${rs.invoiceMode === "unbilled" ? "selected" : ""}>票款：尚未开票（按最终实收金额开票）</option>
+                    <option value="billed_red" ${rs.invoiceMode === "billed_red" ? "selected" : ""}>票款：发票已随车到（退票重开 / 红字折让下期抵扣）</option>
+                  </select>
+                </div>
+                <button type="button" class="btn" id="btnShortCloseOrder" ${permMaster.canShortClose ? "" : `disabled title="${escHtml(permMaster.shortCloseLockReason)}"`}>确认不补发 · 生成短结扣款单并关单</button>
+                ${permMaster.canShortClose ? "" : `<div class="trace-sub" style="color:#b45309;margin-top:4px;">🔒 ${escHtml(permMaster.shortCloseLockReason)}</div>`}
+              </div>
+            </div>
+          </div>
+        `
+        : "";
+
+      box.innerHTML = `
+        <div class="master-meta-grid">
+          <div><span>供应商</span><strong>${escHtml(meta.supplier || "未填")}</strong></div>
+          <div><span>采购订单号</span><strong>${escHtml(meta.poNo || "未填")}</strong></div>
+          <div><span>送货单号（第 ${rs.roundNo} 轮）</span><strong>${escHtml(meta.dnNo || "未填")}</strong></div>
+          <div><span>当前闭环进度</span><strong style="color:var(--brand);">${escHtml(rs.closedMode === "short_closed" ? "已短结扣款关单" : (rs.closedMode === "all_fulfilled" ? "多轮补发全额结清" : (stepTextMap[step] || step)))}</strong></div>
+        </div>
+        <div class="master-stage-grid">
+          <div class="master-stage ${whDone ? "done" : ""}">
+            <div class="ms-head">① 仓库实点留痕<span>${whDone ? "已签认 " + escHtml(findRoleTime("仓库")) : "待提交"}</span></div>
+            <div class="ms-body">应到 ${escHtml(sum.expectedUnitText)} · 良品入库 ${escHtml(sum.goodUnitText)} · 检出异常 ${sum.anomalyCount} 项</div>
+          </div>
+          <div class="master-stage ${purDone ? "done" : ""}">
+            <div class="ms-head">② 采购追责留痕<span>${purDone ? "已确认 " + escHtml(findRoleTime("采购")) : "待确认"}</span></div>
+            <div class="ms-body">人工核销/对齐/折价决策 ${Object.keys(state.manualDecisions.confirmed || {}).length + Object.keys(state.manualDecisions.rejected || {}).length + Object.keys(state.manualDecisions.priceConfirmed || {}).length + Object.keys(state.manualDecisions.concessions || {}).length} 项 · 本单归档 ${state.ledger.filter(x => x.poNo === (meta.poNo || "")).length} 笔</div>
+          </div>
+          <div class="master-stage ${finDone ? "done" : ""}">
+            <div class="ms-head">③ 财务核销留痕<span>${finDone ? "已关单 " + escHtml(findRoleTime("财务")) : "待核准"}</span></div>
+            <div class="ms-body">${isWh ? "（仓库视角已脱敏隐藏金额）" : `本轮可挂账 ¥${sum.payableAmt.toFixed(2)} · 跨轮累计 ¥${cumulativePayable.toFixed(2)} · 暂扣 ¥${sum.frozenAmt.toFixed(2)}`}</div>
+          </div>
+        </div>
+        ${shortCloseBannerHtml}
+        ${roundHistoryHtml}
+        ${decisionPanelHtml}
+        <div class="table-wrap" style="margin-top:10px;">
+          <table class="main-table">
+            <thead>
+              <tr>
+                <th>料号</th>
+                <th>品名规格</th>
+                <th class="num">应到 / 实收</th>
+                <th>仓库实物处置</th>
+                <th>采购追责动作</th>
+                <th>财务核销意见</th>
+                <th class="num col-amt">核定可挂账</th>
+                <th class="num col-amt">风险/暂扣额</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml || `<tr><td colspan="8" style="text-align:center;color:#64748b;">暂无明细</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+
+      if ($("btnStartNextRound")) {
+        $("btnStartNextRound").onclick = () => {
+          startNextRoundCarryover();
+          if (typeof switchWorkspacePane === "function") switchWorkspacePane("detail");
+        };
+      }
+      if ($("btnShortCloseOrder")) {
+        $("btnShortCloseOrder").onclick = () => {
+          const reasonSel = $("shortCloseReasonSel");
+          const invSel = $("shortCloseInvoiceSel");
+          shortCloseCurrentOrder(
+            reasonSel ? reasonSel.value : "当场原车已拒收带走（不占库）",
+            invSel ? invSel.value : "unbilled"
+          );
+        };
+      }
+    }
+
+    if ($("exportMasterFlowXlsxBtn")) {
+      $("exportMasterFlowXlsxBtn").onclick = () => {
+        if (!window.XLSX) { showToast("未加载本地 SheetJS 库"); return; }
+        const meta = getMeta();
+        const sum = window.ReconcileEngine.summarize(state.lines);
+        const isWh = state.activeRole === "warehouse";
+        const safeAoa = aoa => aoa.map(row => row.map(cell => window.ReconcileEngine.sanitizeSpreadsheetCell(cell)));
+        const wb = window.XLSX.utils.book_new();
+        const rs = state.roundState || createInitialRoundState(meta.poNo, meta.dnNo);
+        const hist = rs.history || [];
+        const histPayable = hist.reduce((a, h) => a + (Number(h.payableAmt) || 0), 0);
+        const cumulativePayable = Math.round((histPayable + sum.payableAmt) * 100) / 100;
+        const stepNow = state.workflow.step || "received";
+        const whDone = ["wh_submitted", "pur_confirmed", "fin_closed"].includes(stepNow);
+        const purDone = ["pur_confirmed", "fin_closed"].includes(stepNow);
+        const finDone = stepNow === "fin_closed";
+        const headInfo = [
+          [finDone ? "汽配到货核对全流程四岗留痕总单（正式闭环版）" : "汽配到货核对过程留痕草稿（尚未完成四岗闭环 · 不可作付款依据）"],
+          ["供应商", meta.supplier, "采购单号", meta.poNo, "当前送货单号", meta.dnNo],
+          ["当前轮次", `第 ${rs.roundNo} 轮`, "结案模式", rs.closedMode === "short_closed" ? "不补发短结关单" : (rs.closedMode === "all_fulfilled" ? "多轮补发全额结清" : stepNow), "本批良品入库", sum.goodUnitText],
+          isWh
+            ? ["金额脱敏说明", "仓库视角导出，不含进货单价与财务挂账金额", "", "", "", ""]
+            : ["本轮核定可挂账(¥)", sum.payableAmt, "跨轮累计应付(¥)", cumulativePayable, rs.closedMode === "short_closed" ? "短结落袋止损(¥)" : "锁定暂扣风险(¥)", rs.closedMode === "short_closed" ? (rs.shortCloseSavedAmt || 0) : sum.frozenAmt]
+        ];
+        if (rs.closedMode === "short_closed") {
+          headInfo.push(["短结实物处置", rs.shortCloseReason || "", "财务票款口径", rs.invoiceMode === "billed_red" ? "发票已到：退票重开/红字折让下期抵扣" : "尚未开票：按最终实收开票", "短结时间", rs.shortClosedAt || ""]);
+        }
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeAoa(headInfo)), "总单与四岗签批");
+
+        if (hist.length > 0) {
+          const roundHead = isWh
+            ? ["轮次", "送货单号", "本轮应到", "本轮良品入库", "异常项数", "留底状态"]
+            : ["轮次", "送货单号", "本轮应到", "本轮良品入库", "本轮挂账应付(¥)", "本轮暂扣风险(¥)", "留底状态"];
+          const roundBody = [
+            ...hist.map(h => isWh
+              ? [`第 ${h.roundNo} 轮`, h.dnNo, h.expectedUnitText, h.goodUnitText, h.anomalyCount, `已冻结 (${h.closedAt})`]
+              : [`第 ${h.roundNo} 轮`, h.dnNo, h.expectedUnitText, h.goodUnitText, h.payableAmt, h.frozenAmt, `已冻结 (${h.closedAt})`]
+            ),
+            isWh
+              ? [`第 ${rs.roundNo} 轮(本轮)`, meta.dnNo, sum.expectedUnitText, sum.goodUnitText, sum.anomalyCount, rs.closedMode || "进行中"]
+              : [`第 ${rs.roundNo} 轮(本轮)`, meta.dnNo, sum.expectedUnitText, sum.goodUnitText, sum.payableAmt, sum.frozenAmt, rs.closedMode || "进行中"]
+          ];
+          window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeAoa([roundHead, ...roundBody])), "多轮履约累计汇总");
+        }
+
+        const lineHead = isWh
+          ? ["料号", "品名规格", "本批应到", "现场实收", "破损数", "良品入库", "仓库实物处置", "采购追责动作", "财务核销意见", "异常标签"]
+          : ["料号", "品名规格", "本批应到", "现场实收", "破损数", "良品入库", "仓库实物处置", "采购追责动作", "财务核销意见", "核定可挂账(¥)", "锁定风险额(¥)", "异常标签"];
+        const priceTagMaskRe = /单价不符|缺价待核|报价为0待核|单价冲突|让步折价/;
+        const lineBody = state.lines.map(l => {
+          const ra = l.roleActions || { warehouse: l.action, procurement: "待采购确认", finance: "待财务复核" };
+          const whCell = whDone ? ra.warehouse : "待仓库提交";
+          const purCell = purDone ? ra.procurement : (whDone ? (sum.anomalyCount > 0 ? "待采购确认" : "无异常免审") : "—（待仓库提交）");
+          const finCell = finDone ? ra.finance : "—（待财务核销）";
+          const base = [l.sku, l.poName, l.expectedNow, l.receivedQty, l.damagedQty, l.goodQty, whCell, purCell, finCell];
+          const safeTags = isWh ? (l.tags || []).filter(t => !priceTagMaskRe.test(String(t || ""))) : (l.tags || []);
+          return isWh ? [...base, safeTags.join("、") || "账实一致"] : [...base, l.actualGoodAmt, l.riskAmt, safeTags.join("、")];
+        });
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeAoa([lineHead, ...lineBody])), "逐行三岗处置留痕");
+
+        const logHead = ["时间", "岗位", "操作动作", "留痕详情"];
+        const logBody = state.workflow.logs.map(x => [x.time, x.role, x.action, x.detail || ""]);
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(safeAoa([logHead, ...logBody])), "操作审计时间线");
+
+        const no = meta.dnNo || meta.poNo || "总单";
+        window.XLSX.writeFile(wb, `全流程四岗留痕总单_${no}.xlsx`);
+        showToast("已导出全流程四岗留痕总表 (.xlsx)");
+      };
+    }
+
+    if ($("printMasterFlowBtn")) {
+      $("printMasterFlowBtn").onclick = () => {
+        const meta = getMeta();
+        const sum = window.ReconcileEngine.summarize(state.lines);
+        const isWh = state.activeRole === "warehouse";
+        const stepNow = state.workflow.step || "received";
+        const whDone = ["wh_submitted", "pur_confirmed", "fin_closed"].includes(stepNow);
+        const purDone = ["pur_confirmed", "fin_closed"].includes(stepNow);
+        const finDone = stepNow === "fin_closed";
+        const stepLabelMap = {
+          ordered: "已下单待到货",
+          received: "待仓库复点提交",
+          wh_submitted: "仓库已提交 · 待采购追责确认",
+          pur_confirmed: "采购已确认 · 待财务核销关单",
+          fin_closed: "四岗已闭环"
+        };
+        const rowsHtml = state.lines.map((l, i) => {
+          const ra = l.roleActions || { warehouse: l.action, procurement: "待采购确认", finance: "待财务复核" };
+          const whCell = whDone ? ra.warehouse : "待仓库提交";
+          const purCell = purDone ? ra.procurement : (whDone ? (sum.anomalyCount > 0 ? "待采购确认" : "无异常免审") : "—（未流转到此岗）");
+          const finCell = finDone ? ra.finance : "—（未流转到此岗）";
+          return `<tr>
+            <td>${i + 1}</td><td>${escHtml(l.sku)}</td><td>${escHtml(l.poName)}</td>
+            <td style="text-align:right">${l.expectedNow}</td><td style="text-align:right">${l.receivedQty}</td><td style="text-align:right">${l.damagedQty}</td>
+            <td>${escHtml(whCell)}</td><td>${escHtml(purCell)}</td><td>${escHtml(finCell)}</td>
+            ${isWh ? "" : `<td style="text-align:right">¥${l.actualGoodAmt.toFixed(2)}</td><td style="text-align:right">¥${l.riskAmt.toFixed(2)}</td>`}
+          </tr>`;
+        }).join("");
+        const draftWarnHtml = finDone
+          ? ""
+          : `<div style="margin:0 0 10px;padding:7px 10px;border:2px dashed #b42318;background:#fef3f2;color:#b42318;font-weight:700;text-align:center;">【过程留痕草稿 · 当前仅进展至：${escHtml(stepLabelMap[stepNow] || stepNow)} · 尚未完成四岗闭环，不可作为正式付款依据】</div>`;
+        const logsHtml = state.workflow.logs.map(x => `<li>[${escHtml(x.time)}] 【${escHtml(x.role)}】${escHtml(x.action)} ${x.detail ? "· " + escHtml(x.detail) : ""}</li>`).join("");
+        const rs = state.roundState || createInitialRoundState(meta.poNo, meta.dnNo);
+        const hist = rs.history || [];
+        const histPayable = hist.reduce((a, h) => a + (Number(h.payableAmt) || 0), 0);
+        const cumulativePayable = Math.round((histPayable + sum.payableAmt) * 100) / 100;
+        const roundPrintBlock = hist.length > 0
+          ? `<h4 style="margin:12px 0 4px;">多轮履约累计汇总（凭证独立冻结，绝不重复算账）：</h4>
+            <table><thead><tr><th>轮次</th><th>送货单号</th><th>应到</th><th>良品入库</th>${isWh ? "" : "<th>独立挂账</th><th>暂扣风险</th>"}<th>状态</th></tr></thead><tbody>
+              ${hist.map(h => `<tr><td>第 ${h.roundNo} 轮</td><td>${escHtml(h.dnNo)}</td><td>${escHtml(h.expectedUnitText)}</td><td>${escHtml(h.goodUnitText)}</td>${isWh ? "" : `<td style="text-align:right">¥${Number(h.payableAmt).toFixed(2)}</td><td style="text-align:right">¥${Number(h.frozenAmt).toFixed(2)}</td>`}<td>已冻结 (${escHtml(h.closedAt)})</td></tr>`).join("")}
+              <tr><td>第 ${rs.roundNo} 轮(本轮)</td><td>${escHtml(meta.dnNo)}</td><td>${escHtml(sum.expectedUnitText)}</td><td>${escHtml(sum.goodUnitText)}</td>${isWh ? "" : `<td style="text-align:right"><strong>¥${sum.payableAmt.toFixed(2)}</strong></td><td style="text-align:right">¥${sum.frozenAmt.toFixed(2)}</td>`}<td>${rs.closedMode === "short_closed" ? "短结关单" : (rs.closedMode === "all_fulfilled" ? "补发结清" : "当前进行中")}</td></tr>
+            </tbody></table>`
+          : "";
+        const shortClosePrintBlock = rs.closedMode === "short_closed"
+          ? `<div style="margin-top:8px;padding:6px 10px;border:1px solid #333;background:#f8fafc;"><strong>短结扣款确认单：</strong>实物处置【${escHtml(rs.shortCloseReason)}】｜ 财务票款口径【${rs.invoiceMode === "billed_red" ? "发票已到：退票重开/红字折让下期抵扣" : "尚未开票：按最终实收开票"}】${isWh ? "" : ` ｜ 最终锁定累计应付 ¥${cumulativePayable.toFixed(2)} ｜ 落袋止损 ¥${(Number(rs.shortCloseSavedAmt) || 0).toFixed(2)}`}</div>`
+          : "";
+        const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>全流程四岗留痕总单</title>
+          <style>body{font-family:"Microsoft YaHei",sans-serif;padding:24px;color:#111;font-size:12px;}h2{text-align:center;margin:0 0 12px;}
+          .meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;border-bottom:1px solid #333;padding-bottom:8px;}
+          table{width:100%;border-collapse:collapse;margin-top:8px;}th,td{border:1px solid #555;padding:5px 6px;}th{background:#f1f5f9;}
+          .sign{display:flex;justify-content:space-between;margin-top:26px;}ul{padding-left:18px;line-height:1.7;}</style></head><body>
+          <h2>${finDone ? `汽配供应链 · 到货核对全流程四岗留痕总单（第 ${rs.roundNo} 轮 · 正式归档）` : `汽配供应链 · 到货核对过程留痕草稿（第 ${rs.roundNo} 轮 · 未闭环）`}</h2>
+          ${draftWarnHtml}
+          <div class="meta"><span>供应商：${escHtml(meta.supplier)}</span><span>采购单号：${escHtml(meta.poNo)}</span><span>送货单号：${escHtml(meta.dnNo)}</span><span>打印时间：${new Date().toLocaleString()}</span></div>
+          ${isWh ? `<div>汇总：应到 ${escHtml(sum.expectedUnitText)} ｜ 良品入库 ${escHtml(sum.goodUnitText)} ｜ 异常 ${sum.anomalyCount} 项</div>` : `<div>汇总：应到 ${escHtml(sum.expectedUnitText)} ｜ 良品入库 ${escHtml(sum.goodUnitText)} ｜ 本轮挂账 ¥${sum.payableAmt.toFixed(2)} ｜ 跨轮累计应付 ¥${cumulativePayable.toFixed(2)} ｜ 锁定暂扣风险 ¥${sum.frozenAmt.toFixed(2)}</div>`}
+          ${shortClosePrintBlock}
+          ${roundPrintBlock}
+          <table><thead><tr><th>#</th><th>料号</th><th>品名规格</th><th>应到</th><th>实收</th><th>破损</th><th>仓库实物处置</th><th>采购追责动作</th><th>财务核销意见</th>${isWh ? "" : "<th>可挂账</th><th>风险暂扣</th>"}</tr></thead><tbody>${rowsHtml}</tbody></table>
+          <h4 style="margin:14px 0 6px;">操作留痕记录：</h4><ul>${logsHtml}</ul>
+          <div class="sign"><span>仓库复点签字：${whDone ? "__________（已提交）" : "（待提交）"}</span><span>采购追责签字：${purDone ? "__________（已确认）" : "（待办理）"}</span><span>财务核销签字：${finDone ? "__________（已关单）" : "（待核销）"}</span><span>送货司机签字：__________</span></div>
+          <script>window.onload=function(){window.print();}<\/script></body></html>`;
+        const w = window.open("", "_blank", "width=1020,height=740");
+        if (!w) { showToast("浏览器拦截了打印窗口，请允许弹窗后重试"); return; }
+        w.document.open(); w.document.write(html); w.document.close();
+      };
+    }
+
+    function renderAuditTimeline() {
+      renderMasterFlowSheet();
+      const ul = $("auditTimeline");
+      if (!ul) return;
+      if (!state.workflow.logs.length) {
+        ul.innerHTML = `<li style="color:#64748b;">暂无流转记录</li>`;
+        return;
+      }
+      ul.innerHTML = state.workflow.logs.map(log => `
+        <li>
+          <span class="audit-time">${escHtml(log.time)}</span>
+          <span class="audit-role">${escHtml(log.role)}</span>
+          <span><strong>${escHtml(log.action)}</strong>${log.detail ? " · " + escHtml(log.detail) : ""}</span>
+        </li>
+      `).join("");
+    }
+
+    $("splitHintBtn").onclick = () => {
+      showToast("打开第二个浏览器标签页切到老板/财务台，在当前页仓库改数提交即可看实时同步");
+    };
+    $("liveAlertClose").onclick = () => { $("liveAlertBar").classList.remove("show"); };
+
+    const _v04RenderAll = renderAll;
+    renderAll = function () {
+      _v04RenderAll();
+      renderRoundContextBar();
+      renderRoleBadges();
+      renderCollabBar();
+      renderAuditTimeline();
+      positionRoleSlider();
+    };
+
+    const _v04SwitchRole = switchRole;
+    switchRole = function (role) {
+      _v04SwitchRole(role);
+      renderCollabBar();
+      renderRoleBadges();
+    };
+
+    loadLedger();
+    renderLedger();
+    loadScenario("wrench_shortage");
+    switchRole("all");
+  </script>
+</body>
+</html>
